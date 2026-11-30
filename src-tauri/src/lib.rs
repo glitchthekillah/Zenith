@@ -8,11 +8,21 @@ mod http;
 mod migrate;
 mod secure;
 mod update;
+#[cfg(desktop)]
 mod weblogin;
+#[cfg(desktop)]
 mod window;
+#[cfg(mobile)]
+#[path = "mobile.rs"]
+mod window;
+#[cfg(mobile)]
+#[path = "mobile_login.rs"]
+mod weblogin;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, RunEvent, WebviewUrl, WebviewWindowBuilder};
+#[cfg(desktop)]
+use tauri::WindowEvent;
 
 pub fn send(app: &AppHandle, channel: &str, data: Value) {
     let _ = app.emit_to("main", "zenith", json!({ "channel": channel, "data": data }));
@@ -32,7 +42,7 @@ async fn http(url: String, opts: Option<http::Opts>) -> Result<http::Resp, Strin
 fn http_forget(origin: Option<String>) { http::forget(origin) }
 #[tauri::command]
 fn info(app: AppHandle) -> Value {
-    let os = if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
+    let os = if cfg!(target_os = "android") { "android" } else if cfg!(target_os = "ios") { "ios" } else if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
     json!({ "version": app.package_info().version.to_string(), "platform": os, "selfUpdate": update::can_self_update(), "repo": update::repo() })
 }
 #[tauri::command]
@@ -44,8 +54,13 @@ fn open(app: AppHandle, url: String) {
 }
 #[tauri::command]
 fn show_file(app: AppHandle, file: Option<String>) {
-    use tauri_plugin_opener::OpenerExt;
-    if let Some(f) = file.filter(|f| std::path::Path::new(f).exists()) { let _ = app.opener().reveal_item_in_dir(f); }
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        if let Some(f) = file.filter(|f| std::path::Path::new(f).exists()) { let _ = app.opener().reveal_item_in_dir(f); }
+    }
+    #[cfg(mobile)]
+    let _ = (app, file);
 }
 #[tauri::command]
 fn download(app: AppHandle, job: download::Job) -> bool { tauri::async_runtime::spawn(download::run(app, job)); true }
@@ -83,6 +98,27 @@ fn is_app_url(u: &url::Url) -> bool {
     dev || matches!(u.scheme(), "tauri" | "asset" | "about" | "blob" | "data") || u.host_str() == Some("tauri.localhost")
 }
 
+// Phones: one full-screen window, no title bar or saved size
+#[cfg(mobile)]
+fn create_main(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .initialization_script(&migrate::script(app))
+        .on_navigation({
+            let app = app.clone();
+            move |u| {
+                if is_app_url(u) { return true; }
+                if u.scheme() == "http" || u.scheme() == "https" {
+                    use tauri_plugin_opener::OpenerExt;
+                    let _ = app.opener().open_url(u.as_str(), None::<&str>);
+                }
+                false
+            }
+        })
+        .build()?;
+    Ok(())
+}
+
+#[cfg(desktop)]
 fn create_main(app: &AppHandle) -> tauri::Result<()> {
     #[allow(unused_mut)]
     let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -124,6 +160,7 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(desktop)]
 fn save_soon(app: &AppHandle) {
     use std::sync::atomic::{AtomicU64, Ordering};
     static GEN: AtomicU64 = AtomicU64::new(0);
@@ -135,6 +172,7 @@ fn save_soon(app: &AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 fn media_keys(app: &AppHandle) {
     use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
     for (code, action) in [(Code::MediaPlayPause, "toggle"), (Code::MediaTrackNext, "next"), (Code::MediaTrackPrevious, "previous"), (Code::MediaStop, "stop")] {
@@ -174,12 +212,14 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(tauri_plugin_video::init());
-    let app = builder
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| { let _ = window::action(app, "focus", None); }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    let app = builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(window::WinState(Default::default()))
         .manage(update::Pending::default())
         .manage(audio::Audio::default())
@@ -188,6 +228,7 @@ pub fn run() {
             let h = app.handle().clone();
             http::load(&h);
             create_main(&h)?;
+            #[cfg(desktop)]
             media_keys(&h);
             discord::start();
             // Check for updates shortly after start, then every 6 hours

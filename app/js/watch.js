@@ -255,7 +255,7 @@ function hero(list) {
     const title = it.Type === 'Episode' ? it.SeriesName : it.Name;
     const bg = jf.img(it, 'Backdrop', Math.min(2560, Math.ceil(innerWidth * (devicePixelRatio || 1) / 320) * 320)), logo = jf.img(it, 'Logo', 700);
     const meta = [it.ProductionYear, it.OfficialRating ? `<span class="rated">${esc(it.OfficialRating)}</span>` : '', fmtRuntime(it.RunTimeTicks), it.CommunityRating ? `<span class="star">${icon('star')}${it.CommunityRating.toFixed(1)}</span>` : '', (it.Genres || []).slice(0, 2).join(', ')]
-      .filter(Boolean).map((x) => (String(x).startsWith('<span') ? x : esc(x))).join('<i class="dot"></i>');
+      .filter(Boolean).map((x) => `<span class="mi">${String(x).startsWith('<span') ? x : esc(x)}</span>`).join('<i class="dot"></i>');
     return `<div class="hero-slide" data-g="${esc(it._g || groups.active().id)}" data-i="${i}" ${i ? 'hidden inert aria-hidden="true"' : 'aria-hidden="false"'}>
     <div class="hero-in"><span class="kicker">New on ${esc(groups.nameOf(groups.byId(it._g) || groups.active()))}</span>
       ${logo ? `<h2 class="hero-logo"><img src="${esc(logo)}" alt="${esc(title)}"></h2>` : `<h2>${esc(title)}</h2>`}
@@ -444,7 +444,7 @@ route('item', async (id, seasonId) => {
   <div>
     ${ep ? `<a class="kicker" href="#/item/${it.SeriesId}" style="text-decoration:none">${esc(it.SeriesName)} · S${it.ParentIndexNumber} E${it.IndexNumber}</a>` : `<span class="kicker">${esc(it.Type === 'Series' ? 'Show' : it.Type === 'BoxSet' ? 'Collection' : it.Type)}</span>`}
     <h1>${esc(it.Name)}</h1>${it.Taglines?.[0] ? `<p class="tagline">${esc(it.Taglines[0])}</p>` : ''}
-    <div class="facts">${facts.join('<span>·</span>')}</div>${qualityBadges(it)}
+    <div class="facts">${facts.map((f) => `<span class="fi">${f}</span>`).join('<span class="sep">·</span>')}</div>${qualityBadges(it)}
     <p class="overview">${esc(it.Overview || '')}</p>
     ${where}
     ${it.Type === 'Series' ? defer((_publish, alive) => titleControls(it, owner, alive), '<p class="mute">Loading playback options…</p>') : await titleControls(it, owner)}
@@ -557,7 +557,7 @@ async function seasonsBlock(series, seasonId, owner = groups.active()) {
   if (!seasons.length) return '';
   const cur = seasons.find((s) => s.Id === seasonId) || seasons.find((s) => !s.UserData?.Played && s.IndexNumber > 0) || seasons[0];
   const eps = remember(groups.tag(owner, await groups.run(owner, () => jf.episodes(series.Id, cur.Id))));
-  return `<section class="row" data-g="${esc(owner.id)}"><div class="row-head"><h3>Episodes</h3><span style="display:flex;gap:8px"><button class="btn small" data-random-ep="${series.Id}" title="Play a random episode">${icon('shuffle')} Random episode</button>${cur.UserData && !cur.UserData.Played ? `<button class="btn small" data-watched="${cur.Id}">${icon('check')} Mark season watched</button>` : ''}</span></div>
+  return `<section class="row" data-g="${esc(owner.id)}"><div class="row-head ep-head"><h3>Episodes</h3><span class="ep-tools" style="display:flex;gap:8px"><button class="btn small" data-random-ep="${series.Id}" title="Play a random episode">${icon('shuffle')} Random episode</button>${cur.UserData && !cur.UserData.Played ? `<button class="btn small" data-watched="${cur.Id}">${icon('check')} Mark season watched</button>` : ''}</span></div>
     <div class="season-pick">${seasons.map((s) => { const pic = jf.img(s, 'Primary', 240) || jf.img(series, 'Primary', 240); const n = s.ChildCount; return `<a class="season ${s.Id === cur.Id ? 'on' : ''}" href="#/item/${series.Id}/${s.Id}">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}<span class="season-in"><b>${esc(s.Name)}</b>${n ? `<small>${(() => { const left = s.UserData?.UnplayedItemCount; const seen = left != null ? Math.max(0, n - left) : 0; return seen && seen < n ? `${seen} of ${n} watched` : `${n} episode${n === 1 ? '' : 's'}`; })()}</small>` : ''}</span>${n && s.UserData?.UnplayedItemCount != null && s.UserData.UnplayedItemCount < n && !s.UserData?.Played ? `<span class="season-prog"><i style="width:${Math.round((n - s.UserData.UnplayedItemCount) / n * 100)}%"></i></span>` : ''}${s.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}</a>`; }).join('')}</div>
     <div class="episodes ${settings.app.covers ? 'big' : 'compact'}">${eps.map((e) => { const tp = tpInfo(e); return `<div class="ep" data-id="${e.Id}">
       ${settings.app.covers ? `<button class="card" data-play="${e.Id}" style="cursor:pointer"${tp ? ` data-tp="${esc(JSON.stringify(tp))}"` : ''}><div class="art">${jf.img(e, 'Thumb', 640) ? `<img loading="lazy" src="${esc(jf.img(e, 'Thumb', 640))}" alt="">` : `<span class="ph">${e.IndexNumber ?? ''}</span>`}<span class="tp"></span><span class="num">${e.IndexNumber ?? ''}</span>${e.RunTimeTicks ? `<span class="len">${esc(fmtRuntime(e.RunTimeTicks))}</span>` : ''}${e.UserData?.PlayedPercentage ? `<span class="bar"><i style="width:${e.UserData.PlayedPercentage}%"></i></span>` : ''}${e.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}<span class="play-over"><span>${icon('play')}</span></span></div></button>` : `<button class="icon-btn play-sm" data-play="${e.Id}" title="Play">${icon('play')}</button>`}

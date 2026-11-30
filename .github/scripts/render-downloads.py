@@ -31,7 +31,7 @@ def update_link(match):
     return prefix + html.escape(url, quote=True) + closing
 
 rendered, link_count = link.subn(update_link, source)
-required_count = {"ZenithClipper": 6, "Zenith": 5}[repo.split("/")[-1]]
+required_count = {"ZenithClipper": 6, "Zenith": 6}[repo.split("/")[-1]]
 if link_count != required_count:
     sys.exit(f"Expected {required_count} download buttons, found {link_count}")
 version = tag[1:]

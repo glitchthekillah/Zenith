@@ -1,9 +1,10 @@
 {
   "name": "zenith",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "description": "Watch, read and request from your own Jellyfin, Kavita and Seerr servers. One app, with picture in picture.",
   "scripts": {
     "start": "tauri dev",
+    "tauri": "tauri",
     "web": "node server/serve.js",
     "dist": "node scripts/dist.mjs",
     "icons": "tauri icon build/icon.png",

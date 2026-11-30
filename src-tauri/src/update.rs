@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::AppHandle;
+#[cfg(desktop)]
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const PUBKEY: &str = include_str!("../updater.pub");
@@ -16,6 +17,7 @@ pub fn can_self_update() -> bool {
     !cfg!(debug_assertions)
         && !PUBKEY.trim().is_empty()
         && !repo().is_empty()
+        && cfg!(desktop)
         && (cfg!(windows) && !portable() || std::env::var_os("APPIMAGE").is_some())
 }
 
@@ -24,8 +26,13 @@ pub fn portable() -> bool {
     std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase().contains("portable"))).unwrap_or(false)
 }
 
+#[cfg(desktop)]
 #[derive(Default)]
 pub struct Pending(pub Mutex<Option<(Update, Vec<u8>)>>);
+// Phones update through a new APK from the release page
+#[cfg(mobile)]
+#[derive(Default)]
+pub struct Pending(pub Mutex<Option<()>>);
 
 pub fn newer(a: &str, b: &str) -> bool {
     let p = |s: &str| s.split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
@@ -38,8 +45,9 @@ pub fn newer(a: &str, b: &str) -> bool {
 }
 
 pub async fn check(app: AppHandle) -> Value {
-    use tauri::Manager;
+    #[cfg(desktop)]
     if can_self_update() {
+        use tauri::Manager;
         if app.state::<Pending>().0.lock().unwrap().is_some() { return json!({ "self": true }); }
         let endpoint = format!("https://github.com/{}/releases/latest/download/latest.json", repo());
         let Ok(url) = endpoint.parse() else { return json!({ "self": true }) };
@@ -88,6 +96,9 @@ pub async fn check(app: AppHandle) -> Value {
 }
 
 /// Installs a downloaded update. `restart` is false when the app is closing anyway.
+#[cfg(mobile)]
+pub fn install(_app: &AppHandle, _restart: bool) {}
+#[cfg(desktop)]
 pub fn install(app: &AppHandle, restart: bool) {
     use tauri::Manager;
     let pending = app.state::<Pending>().0.lock().unwrap().take();

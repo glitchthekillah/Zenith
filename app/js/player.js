@@ -74,6 +74,8 @@ export async function play(item, { start, queue = [] } = {}) {
   S.forceTranscode = false; S.nativeHls = false;
   S.trackKnown = tr.audio.length + tr.subs.length > 0;
   document.body.classList.add('playing');
+  // Phones: the system back button closes the player
+  if (document.body.classList.contains('phone') && !history.state?.zplayer) history.pushState({ ...(history.state || {}), zplayer: 1 }, '');
   build();
   if (!queue.length && full.Type === 'Episode') jf.allEpisodes(full.SeriesId).then((eps) => { if (S?.item.Id === full.Id) { const i = eps.findIndex((e) => e.Id === full.Id); S.queue = eps.slice(i + 1); S.list = eps; } }).catch(() => {});
   loadSegments(full);
@@ -151,10 +153,13 @@ function build() {
   });
   v.addEventListener('enterpictureinpicture', () => $('[data-p=pip]', el).classList.add('on'));
   v.addEventListener('leavepictureinpicture', () => $('[data-p=pip]', el).classList.remove('on'));
-  el.ondblclick = (e) => { if (!e.target.closest('.pl-top,.pl-bottom,.pl-menu,.pl-next,.pl-skip,.pl-error,.pl-still,input,a')) fullscreen(); };
+  const phone = document.body.classList.contains('phone');
+  el.ondblclick = phone ? null : (e) => { if (!e.target.closest('.pl-top,.pl-bottom,.pl-menu,.pl-next,.pl-skip,.pl-error,.pl-still,input,a')) fullscreen(); };
   el.onclick = onClick;
-  el.onmousemove = wake;
-  el.ontouchstart = wake;
+  // Phones fire a mouse move on every tap, which would show the controls before the tap decides
+  el.onmousemove = phone ? null : wake;
+  // Phones: touching the controls keeps them up; taps on the picture are handled in phoneTap
+  el.ontouchstart = phone ? (e) => { if (e.target.closest('.pl-top,.pl-bottom,.pl-menu')) wake(); } : wake;
   $('.pl-vol input', el).oninput = (e) => { v.volume = Number(e.target.value); setAudioMuted(v, false); paintVolume(); };
   setupSeek();
   paintVolume();
@@ -563,11 +568,33 @@ function menu(kind) {
   const size = $('[data-subsize]', m);
   if (size) size.oninput = () => { settings.playback.subtitleSize = Number(size.value); save(); applySubStyle(root()); size.nextElementSibling.textContent = size.value + '%'; };
 }
+window.addEventListener('popstate', () => { if (S && !history.state?.zplayer) close(); });
+
+// Phones: a tap shows or hides the controls, a double tap on the left or right side skips
+let tapAt = 0, tapTimer;
+function phoneTap(e) {
+  const el = root(), now = Date.now();
+  const side = e.clientX < innerWidth * 0.35 ? -1 : e.clientX > innerWidth * 0.65 ? 1 : 0;
+  clearTimeout(tapTimer);
+  if (side && now - tapAt < 320) {
+    tapAt = 0;
+    seekBy(side < 0 ? -skipB() : skipF());
+    return;
+  }
+  tapAt = now;
+  tapTimer = setTimeout(() => {
+    if (el.classList.contains('idle') || S?.v.paused) wake();
+    else el.classList.add('idle');
+  }, side ? 320 : 0);
+}
+
 async function onClick(e) {
   if (!S) return;
   const b = e.target.closest('button');
   if (!b) {
-    if (!document.body.classList.contains('mini') && !e.target.closest('.pl-top,.pl-bottom,.pl-menu,.pl-next,.pl-skip,.pl-error,.pl-still,input,a')) toggle();
+    if (!document.body.classList.contains('mini') && !e.target.closest('.pl-top,.pl-bottom,.pl-menu,.pl-next,.pl-skip,.pl-error,.pl-still,input,a')) {
+      if (document.body.classList.contains('phone')) phoneTap(e); else toggle();
+    }
     return;
   }
   e.stopPropagation();
@@ -647,6 +674,7 @@ export async function close(quiet) {
   s.v.removeAttribute('src'); s.v.load();
   root().hidden = true; root().innerHTML = '';
   document.body.classList.remove('playing');
+  if (history.state?.zplayer) history.back();
   desktop?.discord(null);
   if (!quiet) emit('player', { open: false, item: s.item });
 }

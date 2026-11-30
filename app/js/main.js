@@ -18,8 +18,11 @@ document.body.classList.toggle('calm', settings.app.liveSky === false);
 migrate(save); migrateStyle(save);
 loadAvatar().then(() => { if (!$('#top').hidden) topBar(); });
 
+// Phones (the Android app, or a phone browser): bottom tab bar, no window buttons
+const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+document.body.classList.toggle('phone', phone);
 // Desktop: our own title bar and window buttons
-if (desktop) {
+if (desktop && !phone) {
   document.body.classList.add('desktop');
   $('#titlebar').hidden = false;
   const paint = (s) => { $('[data-win=maximize]').innerHTML = `<svg viewBox="0 0 24 24"><path d="${s.maximized ? 'M8 8h11v11H8z M5 16V5h11' : 'M5 5h14v14H5z'}"/></svg>`; $('[data-win=pin]').classList.toggle('on', !!s.pinned); };
@@ -57,12 +60,15 @@ const NAV = [['home', 'home', 'Home'], ['movies', 'film', 'Movies'], ['shows', '
 function topBar() {
   const name = settings.profile?.name || settings.servers.jellyfin?.name || settings.servers.kavita?.name || settings.servers.ask?.name || '?';
   const show = { movies: jf.ready(), shows: jf.ready(), read: kv.ready(), request: !!rq.provider(), home: true };
+  const navLinks = NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('');
   $('#top').hidden = false;
+  const tabs = $('#tabbar');
+  if (tabs) { tabs.hidden = !phone; tabs.innerHTML = phone ? navLinks : ''; }
   $('#top').innerHTML = `<a class="brand" href="#/home"><span class="orb"></span><b>zenith</b></a>
     <div class="hist"><button class="icon-btn" data-hist="-1" title="Back (Alt+Left)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button class="icon-btn" data-hist="1" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
-    <nav>${NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('')}</nav>
+    <nav>${navLinks}</nav>
     <form class="search" id="top-search" role="search"><div class="field">${icon('search')}<input name="q" placeholder="Search everything" autocomplete="off" aria-label="Search"></div></form>
-    <div class="tools">${desktop ? `<a class="icon-btn dl-count" data-dl-badge href="#/downloads" title="Downloads">${icon('download')}</a>` : ''}
+    <div class="tools">${desktop && !phone ? `<a class="icon-btn dl-count" data-dl-badge href="#/downloads" title="Downloads">${icon('download')}</a>` : ''}
       <a class="icon-btn" href="#/settings" title="Settings">${icon('settings')}</a>
       <a class="me" href="#/settings" title="${esc(name)}" style="display:grid;place-items:center;text-decoration:none;overflow:hidden">${avatarHtml(name)}</a></div>`;
   paintNav(); paintHist();
