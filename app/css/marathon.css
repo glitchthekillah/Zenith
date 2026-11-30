@@ -206,8 +206,7 @@
 /* ---- Player: a data readout ---- */
 :root[data-style=marathon] .pl-title b{font:700 22px/1 var(--disp);text-transform:uppercase;letter-spacing:-.02em}
 :root[data-style=marathon] .pl-title small,:root[data-style=marathon] .pl-time{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
-:root[data-style=marathon] .pl-seek .track{height:8px;background:rgba(255,255,255,.14);
-  -webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+:root[data-style=marathon] .pl-seek .track{height:6px;background:rgba(255,255,255,.14)}
 :root[data-style=marathon] .pl-seek .done{background:var(--m-acc)!important}
 :root[data-style=marathon] .pl-seek .buf{background:rgba(255,255,255,.3)}
 :root[data-style=marathon] .pl-seek .knob{width:4px;height:22px;background:var(--m-hot);box-shadow:none;border:0}

@@ -1,5 +1,5 @@
-// Updates: the Windows installer and the AppImage update themselves (signed, from the
-// GitHub release's latest.json). The .deb, and builds without an updater key, get a link.
+// Updates: the Windows installer, the AppImage and the Mac app update themselves (signed, from the
+// GitHub release's latest.json). The .deb, the portable exe and Android get a direct download link.
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::AppHandle;
@@ -18,7 +18,7 @@ pub fn can_self_update() -> bool {
         && !PUBKEY.trim().is_empty()
         && !repo().is_empty()
         && cfg!(desktop)
-        && (cfg!(windows) && !portable() || std::env::var_os("APPIMAGE").is_some())
+        && (cfg!(windows) && !portable() || cfg!(target_os = "macos") || std::env::var_os("APPIMAGE").is_some())
 }
 
 /// The portable Windows exe (no installer) can't update itself; it gets a download link instead
@@ -48,12 +48,12 @@ pub async fn check(app: AppHandle) -> Value {
     #[cfg(desktop)]
     if can_self_update() {
         use tauri::Manager;
-        if app.state::<Pending>().0.lock().unwrap().is_some() { return json!({ "self": true }); }
+        if app.state::<Pending>().0.lock().unwrap().is_some() { return json!({ "self": true, "status": "update" }); }
         let endpoint = format!("https://github.com/{}/releases/latest/download/latest.json", repo());
-        let Ok(url) = endpoint.parse() else { return json!({ "self": true }) };
+        let Ok(url) = endpoint.parse() else { return json!({ "self": true, "status": "error" }) };
         let updater = app.updater_builder().pubkey(PUBKEY.trim()).endpoints(vec![url]).and_then(|b| b.build());
-        let Ok(updater) = updater else { return json!({ "self": true }) };
-        match updater.check().await {
+        let Ok(updater) = updater else { return json!({ "self": true, "status": "error" }) };
+        let status = match updater.check().await {
             Ok(Some(u)) => {
                 let version = u.version.clone();
                 crate::send(&app, "update", json!({ "state": "downloading", "version": version }));
@@ -73,26 +73,32 @@ pub async fn check(app: AppHandle) -> Value {
                     }
                     Err(e) => crate::send(&app, "update", json!({ "state": "error", "message": e.to_string().chars().take(200).collect::<String>() })),
                 }
+                "update"
             }
-            Ok(None) => {}
-            Err(e) => crate::send(&app, "update", json!({ "state": "error", "message": e.to_string().chars().take(200).collect::<String>() })),
-        }
-        return json!({ "self": true });
+            Ok(None) => "uptodate",
+            Err(e) => { crate::send(&app, "update", json!({ "state": "error", "message": e.to_string().chars().take(200).collect::<String>() })); "error" }
+        };
+        return json!({ "self": true, "status": status });
     }
     // Fallback: ask GitHub for the newest release and compare versions
     let repo = repo();
-    if repo.is_empty() { return json!({ "self": false }); }
+    if repo.is_empty() { return json!({ "self": false, "status": "error" }); }
     let r = crate::http::client().get(format!("https://api.github.com/repos/{repo}/releases/latest"))
         .header("Accept", "application/vnd.github+json").send().await;
     if let Ok(r) = r {
         if let Some(rel) = r.text().await.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             let latest = rel["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
-            if !latest.is_empty() && newer(&latest, &app.package_info().version.to_string()) {
-                crate::send(&app, "update", json!({ "state": "manual", "version": latest, "url": rel["html_url"] }));
-            }
+            if latest.is_empty() { return json!({ "self": false, "status": "error" }); }
+            if !newer(&latest, &app.package_info().version.to_string()) { return json!({ "self": false, "status": "uptodate" }); }
+            // A direct download of the right file, so nobody has to visit the release page
+            let want = if cfg!(target_os = "android") { "_android.apk" } else if cfg!(target_os = "macos") { "_universal.dmg" } else if cfg!(windows) { if portable() { "_x64-portable.exe" } else { "_x64-setup.exe" } } else { "_amd64.deb" };
+            let direct = rel["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(want)))).and_then(|x| x["browser_download_url"].as_str()).map(str::to_string);
+            let url = direct.unwrap_or_else(|| rel["html_url"].as_str().unwrap_or("").to_string());
+            crate::send(&app, "update", json!({ "state": "manual", "version": latest, "url": url, "direct": url.ends_with(want) }));
+            return json!({ "self": false, "status": "update" });
         }
     }
-    json!({ "self": false })
+    json!({ "self": false, "status": "error" })
 }
 
 /// Installs a downloaded update. `restart` is false when the app is closing anyway.

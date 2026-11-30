@@ -1091,3 +1091,8 @@ body[data-bg=showcase] .sky i,body[data-bg=image] .sky i,body[data-bg=title] .sk
 :root[data-style] #server-loading i{background:none;-webkit-mask:none;mask:none;border:2px solid rgba(var(--amber-rgb),.22);border-top-color:var(--amber);width:14px;height:14px}
 :root[data-style=marathon] #server-loading,:root[data-style=codec] #server-loading{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
 :root[data-style=marathon] #server-loading i,:root[data-style=codec] #server-loading i{border-radius:0}
+
+/* "Check now" result under the version */
+.upd-note{display:block;margin-top:4px;color:var(--mute)}
+.upd-note:empty{display:none}
+.upd-note.ok{color:#5be39a;font-weight:600}

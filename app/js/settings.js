@@ -212,7 +212,15 @@ document.addEventListener('click', async (e) => {
   const tb = e.target.closest('[data-tab]');
   if (tb) { setTab = tb.dataset.tab; $$('[data-tab]').forEach((b) => b.classList.toggle('on', b === tb)); $$('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== setTab; }); return; }
   const t = e.target.closest('[data-theme-pick]'); if (t) { settings.theme = t.dataset.themePick; save(); applyTheme(); $$('[data-theme-pick]').forEach((b) => b.classList.toggle('on', b === t)); }
-  if (e.target.closest('[data-check-updates]')) { const r = await desktop?.checkUpdates(); toast(r?.self ? 'Checking for updates...' : 'Checked. You will be told here if a new version is out.'); }
+  const cu = e.target.closest('[data-check-updates]');
+  if (cu) {
+    const note = $('[data-update-note]'); cu.disabled = true; if (note) note.textContent = 'Checking for updates...';
+    const r = await desktop?.checkUpdates().catch(() => null);
+    cu.disabled = false;
+    const msg = r?.status === 'uptodate' ? "You're up to date!" : r?.status === 'update' ? 'A new version is out. See the box at the bottom.' : "Couldn't check right now. Try again in a bit.";
+    if (note) { note.textContent = msg; note.classList.toggle('ok', r?.status === 'uptodate'); }
+    toast(msg, r?.status === 'error' || !r ? 'bad' : 'ok');
+  }
   if (e.target.closest('[data-reset]')) { if (await confirmBox('Sign out of everything and forget all settings on this device?', 'Reset')) { localStorage.clear(); location.hash = ''; location.reload(); } }
   if (e.target.closest('[data-export]')) { const blob = new Blob([JSON.stringify({ ...settings, servers: Object.fromEntries(Object.entries(settings.servers).map(([k, v]) => [k, v ? { url: v.url } : null])) }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'zenith-settings.json'; a.click(); }
 });
@@ -344,7 +352,7 @@ route('settings', async (sub) => {
 ${sw('app.notify', 'Tell me when my requests are ready')}
       ${desktop ? sw('app.discord', 'Show what I watch on my Discord profile', 'Needs the Discord app open on this computer.') : ''}`))}
     ${pane('about', 'About', 'Version, shortcuts and starting over.', `
-      ${group('', `<div class="set-row"><div><b>Version ${esc(info?.version || VERSION)}</b><small>${desktop ? (info?.selfUpdate ? 'Updates download and install by themselves.' : 'You will be told when a new version is out.') : 'Web version'}</small></div>${desktop ? '<button class="btn small" data-check-updates>Check now</button>' : ''}</div>`)}
+      ${group('', `<div class="set-row"><div><b>Version ${esc(info?.version || VERSION)}</b><small>${desktop ? (info?.selfUpdate ? 'Updates download and install by themselves.' : 'New versions download with one click.') : 'Web version'}</small>${desktop ? '<small class="upd-note" data-update-note></small>' : ''}</div>${desktop ? '<button class="btn small" data-check-updates>Check now</button>' : ''}</div>`)}
       ${group('', (() => { const g = window.zenithGpu || 'Unknown'; const soft = /swiftshader|llvmpipe|software|basic render/i.test(g); return `<div class="set-row"><div><b>Graphics</b><small>${esc(g)}${soft ? '<br><span style="color:var(--bad)">Drawing on the processor, not the graphics card, so the app will feel slow. Update your graphics driver, or turn off Moving background in General.</span>' : ''}</small></div></div>`; })())}
       ${group('Keyboard', `<div class="keys">${keys.map(([k, l]) => `<div><kbd>${k}</kbd><span>${l}</span></div>`).join('')}</div>`)}
       ${group('', `<div class="set-row"><div><b>Start over</b><small>Signs out everywhere on this device</small></div><button class="btn small danger" data-reset>Reset</button></div>`)}`)}
@@ -384,7 +392,7 @@ function showUpdate(d) {
   box.hidden = false;
   if (d.state === 'downloading') box.innerHTML = `<b>Updating Zenith${d.version ? ` to ${esc(d.version)}` : ''}</b><p>Downloading in the background${d.percent ? ` (${d.percent}%)` : ''}.</p><div class="progress"><i style="width:${d.percent || 3}%"></i></div>`;
   if (d.state === 'ready') box.innerHTML = `<b>Update ready</b><p>Version ${esc(d.version)} is downloaded. Restart to use it, or it installs next time you close Zenith.</p><div class="acts"><button class="btn gold small" data-upd="install">Restart now</button><button class="btn small" data-upd="later">Later</button></div>`;
-  if (d.state === 'manual') box.innerHTML = `<b>New version: ${esc(d.version)}</b><p>Download it to update. Your settings stay.</p><div class="acts"><button class="btn gold small" data-upd="open" data-url="${esc(d.url)}">Download</button><button class="btn small" data-upd="later">Later</button></div>`;
+  if (d.state === 'manual') box.innerHTML = `<b>New version: ${esc(d.version)}</b><p>${d.direct ? 'One click downloads the new version. Open it to install; your settings stay.' : 'Download it to update. Your settings stay.'}</p><div class="acts"><button class="btn gold small" data-upd="open" data-url="${esc(d.url)}">${d.direct ? 'Download update' : 'Download'}</button><button class="btn small" data-upd="later">Later</button></div>`;
 }
 document.addEventListener('click', (e) => {
   const u = e.target.closest('[data-upd]'); if (!u) return;
