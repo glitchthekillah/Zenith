@@ -60,3 +60,30 @@ export function parseNativeCues(text) {
   return cues;
 }
 export function nativeCueText(cues, time) { return cues.filter(c => time >= c.start && time < c.end).map(c => c.text); }
+
+// Servers convert ASS subtitles to WebVTT but keep the styling tags and vector drawings (signs,
+// karaoke boxes), which then show up as walls of numbers. Keep only the words people say.
+const DRAW_ONLY = /^[\s\d.\-mlbspnc]*$/i;
+const looksLikeDrawing = (x) => DRAW_ONLY.test(x) && (x.match(/-?\d+(?:\.\d+)?/g) || []).length >= 6 && (/\d\.\d/.test(x) || /(^|\s)[mlb](\s|$)/i.test(x));
+export function cleanSubtitleText(t) {
+  return String(t).split('\n').map((line) => line
+    .replace(/\{[^}]*\\p[1-9][^}]*\}.*?(?:\{[^}]*\\p0[^}]*\}|$)/gi, '')
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/^[^{}]*\\[a-z0-9&;#()., -]*\}/i, '')
+    .replace(/\\N/g, '\n').replace(/\\h/g, ' '))
+    .join('\n').split('\n')
+    .filter((line) => { const x = line.trim(); return x && !looksLikeDrawing(x) && !/\\(pos|p\d|clip|move|blur|bord|an\d|fad|[1-4]?c&)/i.test(x); })
+    .join('\n');
+}
+export function cleanVtt(text) {
+  const blocks = String(text).replace(/\r/g, '').split(/\n\s*\n/);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    const at = lines.findIndex((line) => line.includes('-->'));
+    if (at < 0 || /^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0])) { out.push(block); continue; }
+    const body = cleanSubtitleText(lines.slice(at + 1).join('\n'));
+    if (body.trim()) out.push([...lines.slice(0, at + 1), body].join('\n'));
+  }
+  return out.join('\n\n');
+}

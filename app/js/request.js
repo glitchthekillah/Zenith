@@ -77,6 +77,7 @@ route('request-item', async (type, id) => {
   const reqGroups = settings.groups.filter((g) => g.servers?.ask?.name || g.servers?.seerr);
   const reqG = reqGroups.find((g) => g.id === reqTo) || reqGroups.find((g) => g.id === groups.active().id) || reqGroups[0] || groups.active();
   const d = await groups.run(reqG, () => rq.title(type, id));
+  const onName = reqGroups.length > 1 ? groups.nameOf(reqG) : 'the server';
   const tv = type === 'tv';
   const open = (d.seasons || []).filter((s) => !s.status || s.status === 'none');
   const html = `<div class="detail">${d.backdrop ? `<div class="backdrop"><img src="${esc(d.backdrop)}" alt=""></div>` : ''}<div class="detail-in"><div class="art">${d.poster ? `<img src="${esc(d.poster)}" alt="">` : ''}</div><div>
@@ -85,9 +86,9 @@ route('request-item', async (type, id) => {
     <p class="overview">${esc(d.overview || '')}</p>
     ${tv && d.seasons?.length ? `<div class="row-head"><h3 style="font-size:17px">Seasons</h3><button class="btn small" data-pickall>Pick all</button></div><div class="sgrid">${d.seasons.map((s) => `<button class="season ${!s.status || s.status === 'none' ? 'on' : ''}" data-season="${s.n}" ${s.status && s.status !== 'none' ? 'disabled' : ''}>${s.poster || d.poster ? `<img loading="lazy" src="${esc(s.poster || d.poster)}" alt="">` : ''}<span class="sn"><b>${esc(s.name || `Season ${s.n}`)}</b><small>${s.status && s.status !== 'none' ? esc(rq.STATUS[s.status] || s.status) : `${s.episodes} episodes`}</small></span></button>`).join('')}</div>` : ''}
     ${d.quality?.list?.length ? `<label class="lab" style="max-width:280px;margin:10px 0">Quality<select data-quality>${d.quality.list.map((q) => `<option value="${q.id}" ${q.id === d.quality.def ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}
-    ${reqGroups.length > 1 ? `<div class="req-to"><span>Request on</span>${reqGroups.map((g) => `<button class="${g.id === reqG.id ? 'on' : ''}" data-req-to="${esc(g.id)}">${esc(groups.nameOf(g))}</button>`).join('')}<small>Each server has its own quality options and status</small></div>` : ''}
+    ${reqGroups.length > 1 ? `<div class="req-to"><span>Request on</span>${reqGroups.map((g) => `<button class="${g.id === reqG.id ? 'on' : ''}" data-req-to="${esc(g.id)}">${esc(groups.nameOf(g))}</button>`).join('')}<small>Pick a server to see its status and request it there</small></div>` : ''}
     ${defer(() => watchOn(type, id, d))}
-    <div class="acts" data-req-g="${esc(reqG.id)}" style="margin-top:12px">${d.status === 'available' ? `<span class="state available">Already on the server</span><a class="btn" href="#/search/${encodeURIComponent(d.title)}">Find it to watch</a>` : (tv && !open.length) || (!tv && d.status !== 'none') ? `<span class="state ${esc(d.status)}">${esc(rq.STATUS[d.status] || 'Requested')}</span>` : `<button class="btn gold big" data-send='${esc(JSON.stringify({ type, id: d.id }))}'>${icon('plus')} Request</button>`}</div>
+    <div class="acts" data-req-g="${esc(reqG.id)}" style="margin-top:12px">${d.status === 'available' ? `<span class="state available">Already on ${esc(onName)}</span><a class="btn" href="#/search/${encodeURIComponent(d.title)}">Find it to watch</a>` : (tv && !open.length) || (!tv && d.status !== 'none') ? `<span class="state ${esc(d.status)}">${esc(rq.STATUS[d.status] || 'Requested')}${reqGroups.length > 1 ? ` on ${esc(onName)}` : ''}</span>` : `<button class="btn gold big" data-send='${esc(JSON.stringify({ type, id: d.id }))}'>${icon('plus')} Request${reqGroups.length > 1 ? ` on ${esc(onName)}` : ''}</button>`}</div>
   </div></div></div>${extraHtml(d.extra, tv)}`;
   return html;
 });
@@ -118,7 +119,7 @@ document.addEventListener('click', async (e) => {
   const q = $('[data-quality]'); if (q) payload.profile = Number(q.value);
   b.disabled = true; const was = b.innerHTML; b.textContent = 'Requesting...';
   const rg = groups.byId(b.closest('[data-req-g]')?.dataset.reqG) || groups.active();
-  try { const r = await groups.run(rg, () => rq.request(payload)); toast(r.msg || 'Requested', 'ok'); b.outerHTML = `<span class="state pending">${esc(rq.STATUS[r.status] || 'Requested')}</span>`; }
+  try { const r = await groups.run(rg, () => rq.request(payload)); toast(r.msg || 'Requested', 'ok'); b.outerHTML = `<span class="state pending">${esc(rq.STATUS[r.status] || 'Requested')} on ${esc(groups.nameOf(rg))}</span>`; }
   catch (err) { toast(err.message, 'bad'); b.disabled = false; b.innerHTML = was; }
 });
 

@@ -4,7 +4,7 @@ import { $, esc, icon, fmtTime, settings, save, desktop, toast, emit, http, grou
 import * as jf from './jellyfin.js';
 import {attachNativeAudio, audioMuted, setAudioMuted} from './native-audio.js';
 import {playbackFailure} from './playback-errors.js';
-import {openNativeVideo, nativeTrackId, waitNativeVideo, parseNativeCues, nativeCueText} from './native-video.js';
+import {openNativeVideo, nativeTrackId, waitNativeVideo, parseNativeCues, cleanVtt, nativeCueText} from './native-video.js';
 import { pickAudio, pickSub, applySubStyle, cueHtml } from './tracks.js';
 
 // Electron can switch audio tracks inside the original file (no server work needed)
@@ -316,7 +316,7 @@ function applySubtitles() {
       const session = S, want = S.sub, epoch = S.loadEpoch;
       http(s.url, {headers:{Accept:'text/vtt,*/*'}}).then(text => {
         if (S !== session || S.sub !== want || S.loadEpoch !== epoch || typeof text !== 'string') return;
-        S.nativeCues = parseNativeCues(text);
+        S.nativeCues = parseNativeCues(cleanVtt(text));
         paintNativeSubtitles();
       }).catch(() => { if (S === session) toast("Couldn't load those subtitles.", 'bad'); });
     }
@@ -331,7 +331,7 @@ function applySubtitles() {
   http(s.url + (S.offset ? `&StartPositionTicks=${Math.round(S.offset * 1e7)}` : ''), { headers: { Accept: 'text/vtt,*/*' } }).then((text) => {
     if (!S || S.sub !== want || typeof text !== 'string') return;
     if (S.subUrl) URL.revokeObjectURL(S.subUrl);
-    S.subUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+    S.subUrl = URL.createObjectURL(new Blob([cleanVtt(text)], { type: 'text/vtt' }));
     tr.src = S.subUrl;
   }).catch(() => toast("Couldn't load those subtitles.", 'bad'));
   v.append(tr);

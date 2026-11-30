@@ -31,7 +31,7 @@ const fresh = !Array.isArray(settings.groups) || !settings.groups.length;
 if (fresh) settings.groups = [{ id: 'g1', name: '', servers: { jellyfin: null, kavita: null, seerr: null, ask: null, ...(settings.servers || {}) } }];
 delete settings.servers;
 if (fresh) save();
-let activeId = settings.groups[0].id;
+let activeId = settings.groups[0].id, pinned = 0;
 const byId = (id) => settings.groups.find((g) => g.id === id);
 Object.defineProperty(settings, 'servers', { get: () => (byId(activeId) || settings.groups[0]).servers, enumerable: false, configurable: true });
 const KINDS = ['jellyfin', 'kavita', 'seerr', 'ask'];
@@ -45,9 +45,11 @@ export const groups = {
   use(id) { if (id && byId(id)) activeId = id; return groups.active(); },
   with: (kind) => settings.groups.filter((g) => g.servers?.[kind]),
   // A service from the group in use, or else from the first group that has one
-  srv: (kind) => groups.active().servers?.[kind] || settings.groups.find((g) => g.servers?.[kind])?.servers[kind] || null,
+  // Inside groups.run the answer is that group's own server only, so a request meant for a friend's
+  // server never falls back to yours
+  srv: (kind) => groups.active().servers?.[kind] || (pinned ? null : settings.groups.find((g) => g.servers?.[kind])?.servers[kind] || null),
   // Run fn with group g in use (for fetching from every server) and tag what comes back with the group
-  run(g, fn) { const prev = activeId; activeId = g.id; try { return fn(); } finally { activeId = prev; } },
+  run(g, fn) { const prev = activeId; activeId = g.id; pinned++; try { return fn(); } finally { activeId = prev; pinned--; } },
   tag: (g, list) => { for (const x of list || []) if (x && typeof x === 'object') x._g = g.id; return list; },
   nameOf: (g) => g?.name || g?.servers?.jellyfin?.server || siteOf(KINDS.map((k) => g?.servers?.[k]?.url).find(Boolean)).split('.')[0] || 'Server',
   many: (kind) => settings.groups.filter((g) => g.servers?.[kind]).length > 1,
