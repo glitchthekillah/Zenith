@@ -44,14 +44,10 @@ fn verify(bytes: &[u8], sig_b64: &str) -> Result<(), String> {
     pk.verify(bytes, &sig, true).map_err(|e| e.to_string())
 }
 
-#[cfg(target_os = "linux")]
-async fn deb_update(app: &AppHandle, version: &str, url: &str) -> Result<(), String> {
-    let have = DEB.lock().unwrap().as_ref().map(|(v, _)| v.clone());
-    if have.as_deref() == Some(version) { crate::send(app, "update", json!({ "state": "ready", "version": version, "deb": true })); return Ok(()); }
+#[cfg(any(target_os = "linux", target_os = "android"))]
+async fn download(app: &AppHandle, version: &str, url: &str) -> Result<Vec<u8>, String> {
     crate::send(app, "update", json!({ "state": "downloading", "version": version }));
-    let client = crate::http::client();
-    let sig = client.get(format!("{url}.sig")).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
-    let mut resp = client.get(url).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
+    let mut resp = crate::http::client().get(url).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
     let total = resp.content_length().unwrap_or(0);
     let (mut bytes, mut last) = (Vec::with_capacity(total as usize), 0u64);
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
@@ -61,6 +57,35 @@ async fn deb_update(app: &AppHandle, version: &str, url: &str) -> Result<(), Str
             if pct != last { last = pct; crate::send(app, "update", json!({ "state": "downloading", "percent": pct })); }
         }
     }
+    Ok(bytes)
+}
+
+// Android: the new APK downloads in the background; Install hands it to Android's installer (one tap)
+#[cfg(target_os = "android")]
+static APK: Mutex<Option<(String, String)>> = Mutex::new(None);
+#[cfg(target_os = "android")]
+async fn apk_update(app: &AppHandle, version: &str, url: &str) -> Result<(), String> {
+    use tauri::Manager;
+    let have = APK.lock().unwrap().clone();
+    if let Some((v, p)) = have { if v == version && std::path::Path::new(&p).exists() { crate::send(app, "update", json!({ "state": "ready", "version": version, "apk": p })); return Ok(()); } }
+    let bytes = download(app, version, url).await?;
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("updates");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("Zenith_{version}.apk"));
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    let p = path.to_string_lossy().to_string();
+    *APK.lock().unwrap() = Some((version.to_string(), p.clone()));
+    crate::send(app, "update", json!({ "state": "ready", "version": version, "apk": p }));
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+async fn deb_update(app: &AppHandle, version: &str, url: &str) -> Result<(), String> {
+    let have = DEB.lock().unwrap().as_ref().map(|(v, _)| v.clone());
+    if have.as_deref() == Some(version) { crate::send(app, "update", json!({ "state": "ready", "version": version, "deb": true })); return Ok(()); }
+    let sig = crate::http::client().get(format!("{url}.sig")).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
+    let bytes = download(app, version, url).await?;
     verify(&bytes, &sig).map_err(|e| format!("The download didn't pass the signature check ({e})."))?;
     let path = std::env::temp_dir().join(format!("zenith_{version}_amd64.deb"));
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
@@ -142,6 +167,13 @@ pub async fn check(app: AppHandle) -> Value {
             let want = if cfg!(target_os = "android") { "_android.apk" } else if cfg!(target_os = "macos") { "_universal.dmg" } else if cfg!(windows) { if portable() { "_x64-portable.exe" } else { "_x64-setup.exe" } } else { "_amd64.deb" };
             let direct = rel["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(want)))).and_then(|x| x["browser_download_url"].as_str()).map(str::to_string);
             let url = direct.unwrap_or_else(|| rel["html_url"].as_str().unwrap_or("").to_string());
+            #[cfg(target_os = "android")]
+            if url.ends_with(want) {
+                return match apk_update(&app, &latest, &url).await {
+                    Ok(()) => json!({ "self": true, "status": "update" }),
+                    Err(e) => { crate::send(&app, "update", json!({ "state": "manual", "version": latest, "url": url, "direct": true, "note": e })); json!({ "self": false, "status": "update" }) }
+                };
+            }
             #[cfg(target_os = "linux")]
             if deb_install() && url.ends_with(want) {
                 return match deb_update(&app, &latest, &url).await {
