@@ -43,7 +43,7 @@ fn http_forget(origin: Option<String>) { http::forget(origin) }
 #[tauri::command]
 fn info(app: AppHandle) -> Value {
     let os = if cfg!(target_os = "android") { "android" } else if cfg!(target_os = "ios") { "ios" } else if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
-    json!({ "version": app.package_info().version.to_string(), "platform": os, "selfUpdate": update::can_self_update(), "repo": update::repo() })
+    json!({ "version": app.package_info().version.to_string(), "platform": os, "selfUpdate": update::can_self_update() || update::deb_install(), "repo": update::repo() })
 }
 #[tauri::command]
 fn win(app: AppHandle, action: String, arg: Option<Value>) -> Value { window::action(&app, &action, arg) }

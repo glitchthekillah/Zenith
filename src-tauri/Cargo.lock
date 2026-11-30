@@ -6143,10 +6143,11 @@ dependencies = [
 
 [[package]]
 name = "zenith"
-version = "0.2.20"
+version = "0.2.21"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
+ "minisign-verify",
  "reqwest 0.12.28",
  "rusty-leveldb",
  "serde",

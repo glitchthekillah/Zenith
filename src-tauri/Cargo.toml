@@ -1,6 +1,6 @@
 [package]
 name = "zenith"
-version = "0.2.20"
+version = "0.2.21"
 description = "Watch, read and request from your own Jellyfin, Kavita and Seerr servers."
 authors = ["glitch"]
 license = "MIT"
@@ -32,6 +32,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+minisign-verify = "0.3"
+base64 = "0.22"
 tauri-plugin-video = { path = "../third-party/air-native-video", default-features = false, features = ["gstreamer-runtime"] }
 
 [target.'cfg(windows)'.dependencies]
