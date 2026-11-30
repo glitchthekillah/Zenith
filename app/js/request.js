@@ -18,10 +18,21 @@ route('request', async (kind = 'trending') => {
     ${categoryTabs(kind === 'trending' ? 'all' : kind, 'data-browse-category', (k) => `#/request/${k === 'all' ? 'trending' : k}`)}<a class="btn small" href="#/request/upcoming" style="margin-bottom:20px">Coming soon</a>
     <div id="rq-grid" data-kind="${kind}">${loading(18)}</div><div class="acts" style="justify-content:center;margin-top:20px"><button class="btn" id="rq-more" hidden>Load more</button></div>`;
 });
+// Browse from the first request server that answers, so one being down doesn't empty the page
+async function discoverAny(kind, page) {
+  const list = settings.groups.filter((g) => g.servers?.ask?.name || g.servers?.seerr);
+  const first = list.find((g) => g.id === groups.active().id) || list[0];
+  let err;
+  for (const g of first ? [first, ...list.filter((x) => x !== first)] : []) {
+    try { return await groups.run(g, () => rq.discover(kind, page)); } catch (e) { err = err || e; }
+  }
+  if (err) throw err;
+  return rq.discover(kind, page);
+}
 async function more(kind, page) {
   const grid = $('#rq-grid'); if (!grid) return;
   try {
-    const d = await rq.discover(kind, page);
+    const d = await discoverAny(kind, page);
     if (!grid.isConnected || grid !== $('#rq-grid')) return;
     grid.requestItems = page === 1 ? (d.items || []) : [...(grid.requestItems || []), ...(d.items || [])];
     const html = groupedResults(grid.requestItems.map((x) => ({kind: kindOf(x), html: requestCard(x)})), kind === 'trending' || kind === 'upcoming' ? 'all' : validCategory(kind));
@@ -75,8 +86,15 @@ route('request-item', async (type, id) => {
   if (['book', 'manga', 'comic'].includes(type)) return readingItem(type, id);
   // Which request server: every server group that has one; the choice is remembered while browsing
   const reqGroups = settings.groups.filter((g) => g.servers?.ask?.name || g.servers?.seerr);
-  const reqG = reqGroups.find((g) => g.id === reqTo) || reqGroups.find((g) => g.id === groups.active().id) || reqGroups[0] || groups.active();
-  const d = await groups.run(reqG, () => rq.title(type, id));
+  let reqG = reqGroups.find((g) => g.id === reqTo) || reqGroups.find((g) => g.id === groups.active().id) || reqGroups[0] || groups.active();
+  // A request server that's down (502, offline) shouldn't break the page: show the next one that answers
+  let d, down = [];
+  for (const g of [reqG, ...reqGroups.filter((x) => x !== reqG)]) {
+    try { d = await groups.run(g, () => rq.title(type, id)); reqG = g; break; }
+    catch (e) { down.push({ g, msg: e.message }); }
+  }
+  if (!d) throw new Error(down.map((x) => `${groups.nameOf(x.g)}: ${x.msg}`).join(' · ') || 'No request server answered.');
+  const downIds = new Set(down.map((x) => x.g.id));
   const onName = reqGroups.length > 1 ? groups.nameOf(reqG) : 'the server';
   const tv = type === 'tv';
   const open = (d.seasons || []).filter((s) => !s.status || s.status === 'none');
@@ -86,7 +104,7 @@ route('request-item', async (type, id) => {
     <p class="overview">${esc(d.overview || '')}</p>
     ${tv && d.seasons?.length ? `<div class="row-head"><h3 style="font-size:17px">Seasons</h3><button class="btn small" data-pickall>Pick all</button></div><div class="sgrid">${d.seasons.map((s) => `<button class="season ${!s.status || s.status === 'none' ? 'on' : ''}" data-season="${s.n}" ${s.status && s.status !== 'none' ? 'disabled' : ''}>${s.poster || d.poster ? `<img loading="lazy" src="${esc(s.poster || d.poster)}" alt="">` : ''}<span class="sn"><b>${esc(s.name || `Season ${s.n}`)}</b><small>${s.status && s.status !== 'none' ? esc(rq.STATUS[s.status] || s.status) : `${s.episodes} episodes`}</small></span></button>`).join('')}</div>` : ''}
     ${d.quality?.list?.length ? `<label class="lab" style="max-width:280px;margin:10px 0">Quality<select data-quality>${d.quality.list.map((q) => `<option value="${q.id}" ${q.id === d.quality.def ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}
-    ${reqGroups.length > 1 ? `<div class="req-to"><span>Request on</span>${reqGroups.map((g) => `<button class="${g.id === reqG.id ? 'on' : ''}" data-req-to="${esc(g.id)}">${esc(groups.nameOf(g))}</button>`).join('')}<small>Pick a server to see its status and request it there</small></div>` : ''}
+    ${reqGroups.length > 1 ? `<div class="req-to"><span>Request on</span>${reqGroups.map((g) => `<button class="${g.id === reqG.id ? 'on' : ''}${downIds.has(g.id) ? ' down' : ''}" data-req-to="${esc(g.id)}" ${downIds.has(g.id) ? 'title="Not responding right now"' : ''}>${esc(groups.nameOf(g))}</button>`).join('')}<small>${down.length ? esc(down.map((x) => `${groups.nameOf(x.g)} isn't responding right now (${x.msg}).`).join(' ')) + ` Showing ${esc(groups.nameOf(reqG))} instead.` : 'Pick a server to see its status and request it there'}</small></div>` : ''}
     ${defer(() => watchOn(type, id, d))}
     <div class="acts" data-req-g="${esc(reqG.id)}" style="margin-top:12px">${d.status === 'available' ? `<span class="state available">Already on ${esc(onName)}</span><a class="btn" href="#/search/${encodeURIComponent(d.title)}">Find it to watch</a>` : (tv && !open.length) || (!tv && d.status !== 'none') ? `<span class="state ${esc(d.status)}">${esc(rq.STATUS[d.status] || 'Requested')}${reqGroups.length > 1 ? ` on ${esc(onName)}` : ''}</span>` : `<button class="btn gold big" data-send='${esc(JSON.stringify({ type, id: d.id }))}'>${icon('plus')} Request${reqGroups.length > 1 ? ` on ${esc(onName)}` : ''}</button>`}</div>
   </div></div></div>${extraHtml(d.extra, tv)}`;

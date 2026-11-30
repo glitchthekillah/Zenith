@@ -1096,3 +1096,6 @@ body[data-bg=showcase] .sky i,body[data-bg=image] .sky i,body[data-bg=title] .sk
 .upd-note{display:block;margin-top:4px;color:var(--mute)}
 .upd-note:empty{display:none}
 .upd-note.ok{color:#5be39a;font-weight:600}
+
+/* A request server that is not answering */
+.req-to button.down{opacity:.55;text-decoration:line-through;text-decoration-thickness:1px}
