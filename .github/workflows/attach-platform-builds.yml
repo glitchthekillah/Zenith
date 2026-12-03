@@ -1,0 +1,48 @@
+name: Attach verified platform builds
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+      linux_run:
+        description: Successful Linux build run ID
+        required: true
+      mac_run:
+        description: Successful macOS build run ID
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      LINUX_RUN: ${{ inputs.linux_run }}
+      MAC_RUN: ${{ inputs.mac_run }}
+    steps:
+      - name: Verify builds and attach packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${TAG#v}"
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          for target in linux mac; do
+            if [[ "$target" == linux ]]; then
+              run="$LINUX_RUN"; workflow=linux-build.yml; artifact=zenith-linux-x64
+            else
+              run="$MAC_RUN"; workflow=macos-build.yml; artifact=zenith-macos-universal
+            fi
+            [[ "$run" =~ ^[0-9]+$ ]]
+            metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+            jq -e --arg commit "$commit" --arg workflow ".github/workflows/$workflow" \
+              '.head_sha == $commit and .path == $workflow and .conclusion == "success" and .event == "workflow_dispatch"' <<< "$metadata"
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$artifact" -D "$target"
+            (cd "$target" && sha256sum --check SHA256SUMS)
+          done
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            "linux/Zenith_${version}_amd64.AppImage" "linux/Zenith_${version}_amd64.deb" \
+            "mac/Zenith_${version}_universal.app.tar.gz" "mac/Zenith_${version}_universal.dmg"
