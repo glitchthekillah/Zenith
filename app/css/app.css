@@ -1110,3 +1110,16 @@ body.tv :is(button, a, input, select, textarea, [tabindex]):focus-visible {
 }
 body.tv .pl-btn { min-width: 48px; min-height: 48px; }
 body.tv .pl-bottom { padding-inline: 4vw; padding-bottom: 3vh; }
+/* Keep the original palette in broad, quiet gradients behind the TV shelves. */
+:root:not([data-style]) body.tv .sky[data-mode=liquid] { background:var(--sk0,#090810); }
+:root:not([data-style]) body.tv .sky[data-mode=liquid] :is(canvas,i),
+:root:not([data-style]) body.tv .sky[data-mode=liquid]::after { display:none; }
+:root:not([data-style]) body.tv .sky[data-mode=liquid]::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  opacity:.24;
+  background:radial-gradient(ellipse 65% 85% at 0% 5%,var(--sk1,#633bab),transparent 80%),
+             radial-gradient(ellipse 55% 70% at 100% 10%,var(--sk2,#9e296b),transparent 80%),
+             radial-gradient(ellipse 45% 55% at 85% 105%,var(--sk3,#ffa847),transparent 75%);
+}

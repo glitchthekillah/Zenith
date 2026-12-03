@@ -110,6 +110,7 @@ function fadeFrom(sky) {
 }
 export function applySky() {
   const mode = bgMode(), c = skyColors(), sky = document.querySelector('.sky');
+  if (sky) sky.dataset.mode = mode;
   if (lastBg !== mode) fadeFrom(sky);
   lastBg = mode;
   if (mode === 'solid' || PICTURE.includes(mode)) document.body.dataset.bg = mode; else { delete document.body.dataset.bg; window.zenithSky?.style(mode); }
