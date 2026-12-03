@@ -21,6 +21,53 @@ loadAvatar().then(() => { if (!$('#top').hidden) topBar(); });
 // Phones (the Android app, or a phone browser): bottom tab bar, no window buttons
 const television = window.ZenithAndroid?.isTelevision?.() === true;
 document.body.classList.toggle('tv', television);
+if (television) {
+  const remembered = new WeakMap();
+  const routeCards = new Map();
+  const cards = strip => [...strip.querySelectorAll('a[href],button:not(:disabled)')].filter(el => el.getClientRects().length);
+  document.addEventListener('focusin', e => {
+    const strip = e.target.closest('.strip');
+    if (!strip) return;
+    remembered.set(strip, e.target);
+    if (e.target.matches('a[href]')) routeCards.set(location.hash, {href:e.target.getAttribute('href'), row:[...document.querySelectorAll('#view .strip')].indexOf(strip)});
+  });
+  on('rendered', () => {
+    const place = routeCards.get(location.hash);
+    if (!place || document.activeElement !== document.body) return;
+    const view = document.querySelector('#view');
+    const restore = () => {
+      const strip = view.querySelectorAll('.strip')[place.row];
+      const card = strip && cards(strip).find(el => el.getAttribute('href') === place.href);
+      if (card && document.activeElement === document.body) card.focus();
+      return !!card;
+    };
+    if (restore()) return;
+    const observer = new MutationObserver(() => { if (restore()) observer.disconnect(); });
+    observer.observe(view, {childList:true, subtree:true});
+    const off = on('route', () => { observer.disconnect(); off(); });
+  });
+  document.addEventListener('keydown', e => {
+    const strip = e.target.closest('.strip');
+    if (!strip || !e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return;
+    const row = cards(strip);
+    const i = row.indexOf(e.target);
+    if (i < 0) return;
+    let next;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      next = row[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+    } else {
+      const strips = [...document.querySelectorAll('#view .strip')];
+      const other = strips[strips.indexOf(strip) + (e.key === 'ArrowUp' ? -1 : 1)];
+      if (!other) return;
+      const targets = cards(other);
+      if (!targets.length) return;
+      next = targets.includes(remembered.get(other)) ? remembered.get(other) : targets[Math.min(i, targets.length - 1)];
+    }
+    e.preventDefault();
+    if (next) { next.focus({preventScroll:true}); next.scrollIntoView({block:'nearest',inline:'nearest'}); }
+  });
+}
+
 const phone = !television && /Android|iPhone|iPad/i.test(navigator.userAgent);
 document.body.classList.toggle('phone', phone);
 // Desktop: our own title bar and window buttons

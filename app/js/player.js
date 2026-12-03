@@ -88,6 +88,7 @@ function build() {
   const title = it.Type === 'Episode' ? it.SeriesName : it.Name;
   const sub = it.Type === 'Episode' ? `S${it.ParentIndexNumber ?? '?'} E${it.IndexNumber ?? '?'} · ${it.Name}` : [it.ProductionYear, it.OfficialRating].filter(Boolean).join(' · ');
   el.hidden = false;
+  if (document.body.classList.contains('tv')) { el.tabIndex = -1; el.focus({preventScroll:true}); }
   el.innerHTML = `<video playsinline preload="auto"></video>
   <div class="pl-subs"><div class="pl-subs-in"></div></div>
   <div class="pl-center"><div class="spinner"></div></div>
@@ -543,7 +544,7 @@ function menu(kind) {
   const el = root();
   const old = $('.pl-menu', el);
   old?.remove();
-  if (S.menu === kind) { S.menu = null; paintPlay(); return; }
+  if (S.menu === kind) { S.menu = null; paintPlay(); if (document.body.classList.contains('tv')) el.querySelector('[data-p=' + kind + ']')?.focus(); return; }
   S.menu = kind;
   paintPlay();
   const pb = S.pb;
@@ -564,11 +565,12 @@ function menu(kind) {
   }
   el.insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-menu">${html}</div>`);
   const m = $('.pl-menu', el);
+  if (document.body.classList.contains('tv')) (m.querySelector('button.on:not(:disabled)') || m.querySelector('button:not(:disabled)'))?.focus();
   m.querySelector('.on')?.scrollIntoView({ block: 'center' });
   const size = $('[data-subsize]', m);
   if (size) size.oninput = () => { settings.playback.subtitleSize = Number(size.value); save(); applySubStyle(root()); size.nextElementSibling.textContent = size.value + '%'; };
 }
-window.addEventListener('popstate', () => { if (S && !history.state?.zplayer) close(); });
+window.addEventListener('popstate', () => { if (!S || history.state?.zplayer) return; if (S.menu && document.body.classList.contains('tv')) { history.pushState({ ...history.state, zplayer: 1 }, ''); menu(S.menu); } else close(); });
 
 // Phones: a tap shows or hides the controls, a double tap on the left or right side skips
 let tapAt = 0, tapTimer;
@@ -683,15 +685,33 @@ export async function close(quiet, { switchingItem = false } = {}) {
 // Keyboard
 document.addEventListener('keydown', (e) => {
   autoChain = 0;
-  if (!S || /input|select|textarea/i.test(e.target.tagName)) return;
+  if (!S) return;
+  const tvRange = document.body.classList.contains('tv') && e.target.matches('input[type=range]') && ['ArrowUp','ArrowDown'].includes(e.key);
+  if (!tvRange && /input|select|textarea/i.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (document.body.classList.contains('tv') && k.startsWith('arrow')) {
-    wake();
-    if (!root().contains(document.activeElement)) {
-      root().querySelector('.pl-btn[data-p=toggle]')?.focus();
+  if (document.body.classList.contains('tv')) {
+    const el = root();
+    if (e.target.closest('#update,dialog')) return;
+    const overlay = el.querySelector('.pl-error,.pl-still,.pl-menu');
+    if (overlay && k.startsWith('arrow')) {
+      const items = [...overlay.querySelectorAll('button:not(:disabled),input')].filter(b => b.getClientRects().length);
+      const i = items.indexOf(document.activeElement);
+      const step = ['arrowup','arrowleft'].includes(k) ? -1 : 1;
+      items[Math.max(0, Math.min(items.length - 1, i < 0 ? 0 : i + step))]?.focus();
       e.preventDefault();
+      return;
     }
-    return;
+    const onVideo = !overlay && (el.classList.contains('idle') || !el.contains(document.activeElement) || document.activeElement === el);
+    if (onVideo && ['enter','arrowleft','arrowright','arrowup','arrowdown'].includes(k)) {
+      e.preventDefault();
+      if (k === 'enter') { if (!e.repeat) toggle(); }
+      else if (k === 'arrowleft' || k === 'arrowright') seekBy(k === 'arrowleft' ? -skipB() : skipF());
+      else el.querySelector('.pl-btn[data-p=toggle]')?.focus();
+      if (k === 'enter' || k === 'arrowleft' || k === 'arrowright') el.focus({preventScroll:true});
+      wake();
+      return;
+    }
+    if (k.startsWith('arrow')) { wake(); return; }
   }
   const map = {
     '?': () => shortcuts(), ' ': toggle, k: toggle, arrowleft: () => seekBy(e.shiftKey ? -skipB() * 3 : -skipB()), arrowright: () => seekBy(e.shiftKey ? skipF() * 3 : skipF()), j: () => seekBy(-10), l: () => seekBy(10),
