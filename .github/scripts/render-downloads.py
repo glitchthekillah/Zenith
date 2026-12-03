@@ -41,3 +41,15 @@ if label_count != 1:
 rendered = version_badge.sub(lambda m: m[1] + version + m[2], rendered)
 index.write_text(rendered, encoding="utf-8")
 print(f"Verified {link_count} downloads for {tag}")
+
+# Give TV remotes a permanent, typeable link to the verified Android download.
+if repo.split("/")[-1] == "Zenith":
+    apk_url = re.search(r'data-asset="_android\.apk"\s+href="([^"]+)"', rendered).group(1)
+    tv_dir = index.parent / "tv"
+    tv_dir.mkdir(exist_ok=True)
+    (tv_dir / "index.html").write_text(
+        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Download Zenith for TV</title>'
+        f'<meta http-equiv="refresh" content="0;url={apk_url}">'
+        f'<p><a href="{apk_url}">Download Zenith for Android TV</a></p></html>',
+        encoding="utf-8",
+    )
