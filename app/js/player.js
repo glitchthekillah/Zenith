@@ -43,7 +43,7 @@ export const isOpen = () => !!S;
 
 // Open an item. queue: episodes that follow (for next episode and the episode list)
 export async function play(item, { start, queue = [] } = {}) {
-  if (S) await close(true);
+  if (S) await close(true, { switchingItem: true });
   // Play from the server the item lives on, and keep talking to that one
   if (item?._g) groups.use(item._g);
   const gid = groups.active().id;
@@ -657,24 +657,25 @@ async function fail(e) {
 
 }
 
-export async function close(quiet) {
+export async function close(quiet, { switchingItem = false } = {}) {
   if (!S) return;
   groups.use(S.g);
   const s = S; S = null;
   s.nativeAbort?.abort();
   try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch {}
   if (document.body.classList.contains('mini')) { await desktop?.win('mini', false); document.body.classList.remove('mini'); }
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  if (document.body.classList.contains('fullscreen')) { await desktop?.win('fullscreen', false); document.body.classList.remove('fullscreen'); }
+  if (!switchingItem && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!switchingItem && document.body.classList.contains('fullscreen')) { await desktop?.win('fullscreen', false); document.body.classList.remove('fullscreen'); }
   const p = s.offset + (s.v.currentTime || 0);
   if (s.pb) { jf.reportStop(s.item, s.pb, p); if (s.pb.hls) jf.stopTranscode(s.pb); }
   s.audioOut?.stop();
   await s.native?.destroy();
   s.hls?.destroy();
   s.v.removeAttribute('src'); s.v.load();
-  root().hidden = true; root().innerHTML = '';
-  document.body.classList.remove('playing');
-  if (history.state?.zplayer) history.back();
+  if (!switchingItem) root().hidden = true;
+  root().innerHTML = '';
+  if (!switchingItem) document.body.classList.remove('playing');
+  if (!switchingItem && history.state?.zplayer) history.back();
   desktop?.discord(null);
   if (!quiet) emit('player', { open: false, item: s.item });
 }
