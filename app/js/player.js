@@ -75,7 +75,7 @@ export async function play(item, { start, queue = [] } = {}) {
   S.trackKnown = tr.audio.length + tr.subs.length > 0;
   document.body.classList.add('playing');
   // Phones: the system back button closes the player
-  if (document.body.classList.contains('phone') && !history.state?.zplayer) history.pushState({ ...(history.state || {}), zplayer: 1 }, '');
+  if ((document.body.classList.contains('phone') || document.body.classList.contains('tv')) && !history.state?.zplayer) history.pushState({ ...(history.state || {}), zplayer: 1 }, '');
   build();
   if (!queue.length && full.Type === 'Episode') jf.allEpisodes(full.SeriesId).then((eps) => { if (S?.item.Id === full.Id) { const i = eps.findIndex((e) => e.Id === full.Id); S.queue = eps.slice(i + 1); S.list = eps; } }).catch(() => {});
   loadSegments(full);
@@ -685,6 +685,14 @@ document.addEventListener('keydown', (e) => {
   autoChain = 0;
   if (!S || /input|select|textarea/i.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
+  if (document.body.classList.contains('tv') && k.startsWith('arrow')) {
+    wake();
+    if (!root().contains(document.activeElement)) {
+      root().querySelector('.pl-btn[data-p=toggle]')?.focus();
+      e.preventDefault();
+    }
+    return;
+  }
   const map = {
     '?': () => shortcuts(), ' ': toggle, k: toggle, arrowleft: () => seekBy(e.shiftKey ? -skipB() * 3 : -skipB()), arrowright: () => seekBy(e.shiftKey ? skipF() * 3 : skipF()), j: () => seekBy(-10), l: () => seekBy(10),
     arrowup: () => { S.v.volume = Math.min(1, S.v.volume + 0.05); flash(`${Math.round(S.v.volume * 100)}%`); }, arrowdown: () => { S.v.volume = Math.max(0, S.v.volume - 0.05); flash(`${Math.round(S.v.volume * 100)}%`); },

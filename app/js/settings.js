@@ -391,8 +391,11 @@ function showUpdate(d) {
   if (d.state === 'error' || (d.state === 'downloading' && !d.version && box.hidden)) return;
   box.hidden = false;
   if (d.state === 'downloading') box.innerHTML = `<b>Updating Zenith${d.version ? ` to ${esc(d.version)}` : ''}</b><p>Downloading in the background${d.percent ? ` (${d.percent}%)` : ''}.</p><div class="progress"><i style="width:${d.percent || 3}%"></i></div>`;
-  if (d.state === 'ready') box.innerHTML = `<b>Update ready</b><p>${d.note ? `${esc(d.note)} ` : ''}Version ${esc(d.version)} is downloaded. ${d.apk ? 'Tap Install and confirm. Your settings stay.' : d.deb ? 'Restart to install it. Linux asks for your password once.' : 'Restart to use it, or it installs next time you close Zenith.'}</p><div class="acts">${d.apk ? `<button class="btn gold small" data-upd="apk" data-path="${esc(d.apk)}">Install</button>` : '<button class="btn gold small" data-upd="install">Restart now</button>'}<button class="btn small" data-upd="later">Later</button></div>`;
+  if (d.state === 'ready') box.innerHTML = `<b>Update ready</b><p>${d.note ? `${esc(d.note)} ` : ''}Version ${esc(d.version)} is downloaded. ${d.apk ? 'Select Install and confirm. Your settings stay.' : d.deb ? 'Restart to install it. Linux asks for your password once.' : 'Restart to use it, or it installs next time you close Zenith.'}</p><div class="acts">${d.apk ? `<button class="btn gold small" data-upd="apk" data-path="${esc(d.apk)}">Install</button>` : '<button class="btn gold small" data-upd="install">Restart now</button>'}<button class="btn small" data-upd="later">Later</button></div>`;
   if (d.state === 'manual') box.innerHTML = `<b>New version: ${esc(d.version)}</b><p>${d.note ? `${esc(d.note)} ` : ''}${d.direct ? 'One click downloads the new version. Open it to install; your settings stay.' : 'Download it to update. Your settings stay.'}</p><div class="acts"><button class="btn gold small" data-upd="open" data-url="${esc(d.url)}">${d.direct ? 'Download update' : 'Download'}</button><button class="btn small" data-upd="later">Later</button></div>`;
+  if (d.state === 'ready' && d.apk && document.body.classList.contains('tv')) {
+    box.querySelector('[data-upd=apk]')?.focus();
+  }
 }
 document.addEventListener('click', (e) => {
   const u = e.target.closest('[data-upd]'); if (!u) return;

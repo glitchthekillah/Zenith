@@ -19,10 +19,12 @@ migrate(save); migrateStyle(save);
 loadAvatar().then(() => { if (!$('#top').hidden) topBar(); });
 
 // Phones (the Android app, or a phone browser): bottom tab bar, no window buttons
-const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const television = window.ZenithAndroid?.isTelevision?.() === true;
+document.body.classList.toggle('tv', television);
+const phone = !television && /Android|iPhone|iPad/i.test(navigator.userAgent);
 document.body.classList.toggle('phone', phone);
 // Desktop: our own title bar and window buttons
-if (desktop && !phone) {
+if (desktop && !phone && !television) {
   document.body.classList.add('desktop');
   $('#titlebar').hidden = false;
   const paint = (s) => { $('[data-win=maximize]').innerHTML = `<svg viewBox="0 0 24 24"><path d="${s.maximized ? 'M8 8h11v11H8z M5 16V5h11' : 'M5 5h14v14H5z'}"/></svg>`; $('[data-win=pin]').classList.toggle('on', !!s.pinned); };

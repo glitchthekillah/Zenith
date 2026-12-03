@@ -27,6 +27,9 @@ class MainActivity : TauriActivity() {
   // Hands a downloaded update (an APK in the app's cache) to Android's installer
   inner class Updater {
     @JavascriptInterface
+    fun isTelevision(): Boolean = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+    @JavascriptInterface
     fun install(path: String) {
       val file = File(path)
       if (!file.exists() || !file.canonicalPath.startsWith(cacheDir.canonicalPath)) return

@@ -1099,3 +1099,14 @@ body[data-bg=showcase] .sky i,body[data-bg=image] .sky i,body[data-bg=title] .sk
 
 /* A request server that is not answering */
 .req-to button.down{opacity:.55;text-decoration:line-through;text-decoration-thickness:1px}
+
+/* Android TV uses the wide layout and the WebView's directional focus navigation. */
+body.tv #view { padding-inline: max(4vw, 32px); }
+body.tv .card b { font-size: max(1em, 18px); }
+body.tv :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid white;
+  outline-offset: -3px;
+  box-shadow: 0 0 0 2px #171720;
+}
+body.tv .pl-btn { min-width: 48px; min-height: 48px; }
+body.tv .pl-bottom { padding-inline: 4vw; padding-bottom: 3vh; }
