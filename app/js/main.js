@@ -3,6 +3,7 @@ import { $, $$, esc, icon, render, go, current, settings, save, desktop, on, toa
 import * as jf from './jellyfin.js';
 import * as kv from './kavita.js';
 import * as rq from './requests.js';
+import { installTvNavigation } from './tv-navigation.js';
 import './watch.js';
 import './read.js';
 import './request.js';
@@ -22,50 +23,35 @@ loadAvatar().then(() => { if (!$('#top').hidden) topBar(); });
 const television = window.ZenithAndroid?.isTelevision?.() === true;
 document.body.classList.toggle('tv', television);
 if (television) {
-  const remembered = new WeakMap();
   const routeCards = new Map();
   const cards = strip => [...strip.querySelectorAll('a[href],button:not(:disabled)')].filter(el => el.getClientRects().length);
   document.addEventListener('focusin', e => {
     const strip = e.target.closest('.strip');
     if (!strip) return;
-    remembered.set(strip, e.target);
     if (e.target.matches('a[href]')) routeCards.set(location.hash, {href:e.target.getAttribute('href'), row:[...document.querySelectorAll('#view .strip')].indexOf(strip)});
   });
+  let pendingFocus;
+  on('route', () => pendingFocus?.disconnect());
   on('rendered', () => {
+    pendingFocus?.disconnect();
     const place = routeCards.get(location.hash);
-    if (!place || document.activeElement !== document.body) return;
     const view = document.querySelector('#view');
     const restore = () => {
-      const strip = view.querySelectorAll('.strip')[place.row];
+      if (![document.body, view].includes(document.activeElement) ||
+          document.querySelector('dialog[open],#player:not([hidden]),#reader:not([hidden]),#update:not([hidden])')) return true;
+      const strip = place && view.querySelectorAll('.strip')[place.row];
       const card = strip && cards(strip).find(el => el.getAttribute('href') === place.href);
-      if (card && document.activeElement === document.body) card.focus();
-      return !!card;
+      const first = !place && [...view.querySelectorAll('a[href],button:enabled,input:enabled,select:enabled')]
+        .find(el => el.getClientRects().length && !el.closest('[inert],[hidden]'));
+      const target = card || first;
+      if (target) target.focus({preventScroll:!card});
+      return !!target;
     };
     if (restore()) return;
-    const observer = new MutationObserver(() => { if (restore()) observer.disconnect(); });
-    observer.observe(view, {childList:true, subtree:true});
-    const off = on('route', () => { observer.disconnect(); off(); });
+    pendingFocus = new MutationObserver(() => { if (restore()) pendingFocus.disconnect(); });
+    pendingFocus.observe(view, {childList:true, subtree:true});
   });
-  document.addEventListener('keydown', e => {
-    const strip = e.target.closest('.strip');
-    if (!strip || !e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return;
-    const row = cards(strip);
-    const i = row.indexOf(e.target);
-    if (i < 0) return;
-    let next;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      next = row[i + (e.key === 'ArrowLeft' ? -1 : 1)];
-    } else {
-      const strips = [...document.querySelectorAll('#view .strip')];
-      const other = strips[strips.indexOf(strip) + (e.key === 'ArrowUp' ? -1 : 1)];
-      if (!other) return;
-      const targets = cards(other);
-      if (!targets.length) return;
-      next = targets.includes(remembered.get(other)) ? remembered.get(other) : targets[Math.min(i, targets.length - 1)];
-    }
-    e.preventDefault();
-    if (next) { next.focus({preventScroll:true}); next.scrollIntoView({block:'nearest',inline:'nearest'}); }
-  });
+  installTvNavigation();
 }
 
 const phone = !television && /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -112,7 +98,7 @@ function topBar() {
   const navLinks = NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('');
   $('#top').hidden = false;
   const tabs = $('#tabbar');
-  if (tabs) { tabs.hidden = !phone; tabs.innerHTML = phone ? navLinks : ''; }
+  if (tabs) { tabs.hidden = !phone && !television; tabs.innerHTML = phone || television ? navLinks : ''; }
   $('#top').innerHTML = `<a class="brand" href="#/home"><span class="orb"></span><b>zenith</b></a>
     <div class="hist"><button class="icon-btn" data-hist="-1" title="Back (Alt+Left)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button class="icon-btn" data-hist="1" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
     <nav>${navLinks}</nav>

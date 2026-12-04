@@ -1103,11 +1103,6 @@ body[data-bg=showcase] .sky i,body[data-bg=image] .sky i,body[data-bg=title] .sk
 /* Android TV uses the wide layout and the WebView's directional focus navigation. */
 body.tv #view { padding-inline: max(4vw, 32px); }
 body.tv .card b { font-size: max(1em, 18px); }
-body.tv :is(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 3px solid white;
-  outline-offset: -3px;
-  box-shadow: 0 0 0 2px #171720;
-}
 body.tv .pl-btn { min-width: 48px; min-height: 48px; }
 body.tv .pl-bottom { padding-inline: 4vw; padding-bottom: 3vh; }
 /* Keep the original palette in broad, quiet gradients behind the TV shelves. */
@@ -1117,10 +1112,46 @@ body.tv .pl-bottom { padding-inline: 4vw; padding-bottom: 3vh; }
 :root:not([data-style]) body.tv .sky[data-mode=liquid]::before {
   content:"";
   position:absolute;
-  inset:0;
+  inset:-10%;
   opacity:.24;
   background:radial-gradient(ellipse 65% 85% at 0% 5%,var(--sk1,#633bab),transparent 80%),
              radial-gradient(ellipse 55% 70% at 100% 10%,var(--sk2,#9e296b),transparent 80%),
              radial-gradient(ellipse 45% 55% at 85% 105%,var(--sk3,#ffa847),transparent 75%);
 }
+@keyframes tv-liquid-drift {
+  from { transform:translate(-4%, -3%) scale(1); }
+  to { transform:translate(4%, 3%) scale(1.07); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-style]) body.tv:not(.calm):not(.playing):not(.mini) .sky[data-mode=liquid]::before {
+    animation:tv-liquid-drift 18s ease-in-out infinite alternate;
+  }
+}
 body.liquid .sky[data-mode="halftone"]::after { display:none; }
+body.tv #tabbar:not([hidden]) { position:fixed; inset:0 auto 0 0; z-index:21; display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:.65rem; width:4rem; padding:.5rem; background:var(--panel,#191723); }
+body.tv #tabbar:focus-within { width:12rem; }
+body.tv #tabbar .navlink { display:flex; justify-content:center; }
+body.tv #tabbar .navlink span { display:none; }
+body.tv #tabbar:focus-within .navlink { justify-content:flex-start; }
+body.tv #tabbar:focus-within .navlink span { display:inline; }
+body.tv #app { left:4rem; scroll-padding-block:5.5rem 2rem; }
+body.tv #top nav, body.tv .shelf>[data-scroll] { display:none; }
+body.tv .strip { scroll-behavior:auto; scroll-snap-type:none; }
+body.tv :is(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline:none; box-shadow:inset 0 0 0 100vmax rgb(255 185 105 / .13),0 4px 16px rgb(0 0 0 / .38);
+  background-color:var(--panel,#332736); filter:brightness(1.24); translate:0 -2px;
+}
+body.tv :is(.card,.person):focus-visible .art { filter:brightness(1.18); }
+@media (forced-colors:active) { body.tv :is(button,a,input,select,textarea,[tabindex]):focus-visible { outline:3px solid Highlight; } }
+
+@media (prefers-reduced-motion:no-preference) {
+  body.tv :is(.navlink,.btn,.card,.person,.icon-btn,button) {
+    transition:scale 140ms ease-out,translate 140ms ease-out,filter 140ms ease-out,background-color 140ms ease-out;
+  }
+  body.tv :is(.card,.person,.navlink,button):focus-visible { scale:1.035; }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.tv :is(button,a,input,select,textarea,[tabindex]):focus-visible { translate:none; }
+}
+
+body.tv:is(.playing,.reading) #tabbar { display:none; }
