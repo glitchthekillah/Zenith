@@ -92,7 +92,7 @@ document.addEventListener('change', (e) => {
   if (ms) { settings.look = { ...settings.look, mSound: ms.checked }; save(); }
 });
 // Background styles: the moving liquid (default), aurora, nebula, silk (all drawn by sky.js), or one solid colour
-export const BG_MODES = [['liquid', 'Liquid', 'Thick, slow and alive'], ['aurora', 'Aurora', 'Northern lights'], ['nebula', 'Nebula', 'Clouds and stars'], ['silk', 'Silk', 'Ribbons of light'], ['embers', 'Embers', 'Sparks drifting up'], ['contours', 'Contours', 'A moving map of hills'], ['rays', 'Rays', 'Light through haze'], ['showcase', 'Showcase', "What's on your servers"], ['image', 'Your picture', 'Upload your own'], ['title', 'A title', 'Search and pick one'], ['solid', 'Solid', 'One colour you pick']];
+export const BG_MODES = [['liquid', 'Liquid', 'Thick, slow and alive'], ['halftone', 'Halftone', 'Waves of light through a field of dots'], ['aurora', 'Aurora', 'Northern lights'], ['nebula', 'Nebula', 'Clouds and stars'], ['silk', 'Silk', 'Ribbons of light'], ['embers', 'Embers', 'Sparks drifting up'], ['contours', 'Contours', 'A moving map of hills'], ['rays', 'Rays', 'Light through haze'], ['showcase', 'Showcase', "What's on your servers"], ['image', 'Your picture', 'Upload your own'], ['title', 'A title', 'Search and pick one'], ['solid', 'Solid', 'One colour you pick']];
 const PICTURE = ['showcase', 'image', 'title'];
 const bgMode = () => (BG_MODES.some(([k]) => k === settings.look.bg) ? settings.look.bg : 'liquid');
 // Switching styles crossfades: a still copy of the old background sits on top and fades away

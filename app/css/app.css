@@ -1123,3 +1123,4 @@ body.tv .pl-bottom { padding-inline: 4vw; padding-bottom: 3vh; }
              radial-gradient(ellipse 55% 70% at 100% 10%,var(--sk2,#9e296b),transparent 80%),
              radial-gradient(ellipse 45% 55% at 85% 105%,var(--sk3,#ffa847),transparent 75%);
 }
+body.liquid .sky[data-mode="halftone"]::after { display:none; }

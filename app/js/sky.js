@@ -15,6 +15,59 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
 `;
   // Each style is its own picture of the same four colours. Liquid is the original.
   const MAINS = {
+    halftone: `precision highp float; uniform vec3 c0,c1,c2,c3;
+
+uniform vec2 res;
+uniform float time;
+uniform float seed;
+uniform float cell;
+
+float hash(vec2 p) { return fract(sin(p.x * 127.1 + p.y * 311.7) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 p) {
+    float v = 0.0; float a = 0.5;
+    for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+    return v;
+}
+vec2 field(vec2 px, float t) {
+    vec2 uv = px / res.y;
+    vec2 q = vec2(fbm(uv * 1.6 + vec2(t, seed)), fbm(uv * 1.6 + vec2(-t * 0.8, seed + 4.0)));
+    vec2 w = uv + (q - 0.5) * 0.35;
+    float a = fbm(w * 2.6 + vec2(0.0, -t * 1.2));
+    float b = fbm(w * 1.5 + vec2(t * 0.5, seed * 0.3));
+    return clamp((vec2(a, b) - vec2(0.30, 0.28)) / vec2(0.28, 0.34), 0.0, 1.0);
+}
+vec3 colour(vec2 fg) {
+    vec3 navy=c0, blue=c1, gold=c2, pale=c3;
+    vec3 cool = mix(navy, blue, smoothstep(0.25, 0.6, fg.y));
+    vec3 warm = mix(gold, pale, smoothstep(0.5, 0.9, fg.x));
+    return mix(cool, warm, smoothstep(0.45, 0.75, fg.y + fg.x * 0.3));
+}
+void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
+    float t = time * 0.18;
+    float row = floor(fc.y / cell);
+    float shift = mod(row, 2.0) * 0.5;
+    vec2 p = vec2(fc.x / cell + shift, fc.y / cell);
+    vec2 c = floor(p) + 0.5;
+    vec2 centre = vec2((c.x - shift) * cell, c.y * cell);
+    vec2 fgDot = field(centre, t);
+    vec2 fgPix = field(fc, t);
+    float r = 0.07 + 0.37 * smoothstep(0.25, 0.85, fgDot.x);
+    float dotA = 1.0 - smoothstep(r - 0.07, r + 0.02, length(p - c));
+    float spark = pow(hash(c + vec2(floor(time * 1.5) * 3.1, seed)), 28.0) * smoothstep(0.45, 0.8, fgDot.x);
+    float glow = 0.28 + smoothstep(0.2, 0.9, fgPix.x) * 0.55;
+    vec2 uv = fc / res;
+    float mask = smoothstep(0.0, 0.10, uv.x) * (1.0-smoothstep(0.90,1.0,uv.x)) * smoothstep(0.0, 0.08, uv.y) * (1.0-smoothstep(0.92,1.0,uv.y));
+    vec3 col = vec3(0.027, 0.027, 0.05)
+        + colour(fgPix) * float(glow * 0.6 * mask)
+        + (colour(fgDot) + 0.04) * float((dotA * (0.3 + 0.8 * smoothstep(0.15, 0.85, fgDot.x)) + spark * dotA * 1.4) * (0.5 + 0.5 * mask));
+    gl_FragColor=vec4(0.92 * clamp(col,0.0,1.0),1.0);
+}
+`,
     liquid: `void main(){
   vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;
   p=mat2(cos(a),-sin(a),sin(a),cos(a))*p*k+o;                     // a different patch of the field every load
@@ -137,7 +190,7 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
 
   const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
   const progs = {};
-  const build = (k) => { if (progs[k]) return progs[k]; const x = gl.createProgram(); gl.attachShader(x, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(x, sh(gl.FRAGMENT_SHADER, HEAD + MAINS[k])); gl.linkProgram(x); if (!gl.getProgramParameter(x, gl.LINK_STATUS)) return null; return (progs[k] = x); };
+  const build = (k) => { if (progs[k]) return progs[k]; const x = gl.createProgram(); gl.attachShader(x, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(x, sh(gl.FRAGMENT_SHADER, (k === 'halftone' ? MAINS[k] : HEAD + MAINS[k]))); gl.linkProgram(x); if (!gl.getProgramParameter(x, gl.LINK_STATUS)) return null; return (progs[k] = x); };
   let style = 'liquid'; try { const b = JSON.parse(localStorage.getItem('zenith') || '{}').look?.bg; if (MAINS[b]) style = b; } catch {}
   let pr = build(style) || ((style = 'liquid'), build('liquid'));
   if (!pr) { cv.remove(); document.body.classList.remove('liquid'); return; }
@@ -145,7 +198,9 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = (x) => gl.getUniformLocation(pr, x);
+  const htNames = {r:'res',t:'time',cI:'c0',cB:'c1',cP:'c2',cG:'c3'};
+  const U = (x) => gl.getUniformLocation(pr, style === 'halftone' ? htNames[x] || x : x);
+  const htScale = () => Math.min(devicePixelRatio || 1, 1, 1600 / innerWidth);
   // ink, purple, pink and an amber thread; the same colours as the rest of the panel
   // The user can pick their own colours in Settings > Look (kept on this device only)
   const hex = (h) => { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -184,7 +239,7 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
   // Every load starts somewhere new: offset, turn, zoom, where the light sits and where the bright middle is
   const R = (lo, hi) => lo + Math.random() * (hi - lo);
   const seed = { o: [R(-60, 60), R(-60, 60)], a: R(0, Math.PI * 2), k: R(.8, 1.25), L: [R(-.6, .6), R(-.35, .35)], V: [R(.3, .7), R(.35, .7)] };
-  const seedUp = () => { gl.uniform2f(U('o'), ...seed.o); gl.uniform1f(U('a'), seed.a); gl.uniform1f(U('k'), seed.k); gl.uniform2f(U('L'), ...seed.L); gl.uniform2f(U('V'), ...seed.V); };
+  const seedUp = () => { if (style === 'halftone') { gl.uniform1f(U('seed'),7); gl.uniform1f(U('cell'),7 * htScale()); return; } gl.uniform2f(U('o'), ...seed.o); gl.uniform1f(U('a'), seed.a); gl.uniform1f(U('k'), seed.k); gl.uniform2f(U('L'), ...seed.L); gl.uniform2f(U('V'), ...seed.V); };
   seedUp();
   let ur = U('r'), ut = U('t'), um = U('m');
   // Switch style (Settings > Appearance) without reloading: same colours, same patch of sky
@@ -195,8 +250,8 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
     seedUp(); upload(cur); ur = U('r'); ut = U('t'); um = U('m'); frame(); kick();
   };
   // Match the request site's fixed resolution; redraw cadence is not a GPU timing measurement.
-  const want = () => { const d = Math.min(devicePixelRatio || 1, 1.5) * .5; return [Math.round(innerWidth * d), Math.round(innerHeight * d)]; };
-  const size = () => { const [w, h] = want(); cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); };
+  const want = () => { const d = style === 'halftone' ? htScale() : Math.min(devicePixelRatio || 1, 1.5) * .5; return [Math.round(innerWidth * d), Math.round(innerHeight * d)]; };
+  const size = () => { const [w, h] = want(); cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); if (style === "halftone") gl.uniform1f(U("cell"),7 * htScale()); };
   // On Linux the window can open before it has its real size, which left the sky drawn at 0x0
   // until something else (like leaving the player) resized it. Check every frame and catch up.
   const fixSize = () => { const [w, h] = want(); if (w && h && (cv.width !== w || cv.height !== h)) size(); };
@@ -210,6 +265,8 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
   // (where the system only allows a few frames a second) and back up when you return.
   const isFocused = () => (window.zenithDesktop?.focused ? window.zenithDesktop.focused() : document.hasFocus());
   let simT = R(0, 600), speed = isFocused() ? 1 : 0.04, tick = performance.now();
+  const htStart = simT;
+  const visualTime = value => style === "halftone" ? (value - htStart) * 0.75 : value;
   const RAMP = 1.4; // seconds to ease most of the way
   const advance = (now) => {
     const dt = Math.min(0.25, Math.max(0, (now - tick) / 1000)); tick = now;
@@ -231,21 +288,21 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
     if (now - last > gap) {
       last = now; fixSize();
       sm[0] += (mx - sm[0]) * .08; sm[1] += (my - sm[1]) * .08;
-      gl.uniform2f(ur, cv.width, cv.height); gl.uniform1f(ut, advance(now)); gl.uniform2f(um, sm[0] * PAR, sm[1] * PAR);
+      gl.uniform2f(ur, cv.width, cv.height); gl.uniform1f(ut, visualTime(advance(now))); gl.uniform2f(um, sm[0] * PAR, sm[1] * PAR);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     if (!still()) kick();
   }
   function kick() { if (!run) { run = true; requestAnimationFrame(draw); } }
   // One frame right now (used while colours glide, even when the sky is holding still)
-  function frame() { gl.uniform2f(ur, cv.width, cv.height); gl.uniform1f(ut, simT); gl.uniform2f(um, sm[0] * PAR, sm[1] * PAR); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  function frame() { gl.uniform2f(ur, cv.width, cv.height); gl.uniform1f(ut, visualTime(simT)); gl.uniform2f(um, sm[0] * PAR, sm[1] * PAR); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   let first = true;
   new MutationObserver(() => glideTo(false)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); window.zenithGpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch {}
   window.zenithSky = { snapshot() { frame(); const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }, style: useStyle, styles: Object.keys(MAINS), set(c) { const ok = Array.isArray(c) && c.length === 4; isDef = !ok || c.join() === DEF.join(); base = (ok ? c : DEF).map(hex); glideTo(first); first = false; kick(); } };
   // Live previews in Settings: one small offscreen renderer draws every style into its card
   let pg = null, pbuf = null, prun = false, plast = 0; const pp = {}, PW = 256, PH = 140;
-  const pbuild = (k) => { if (k in pp) return pp[k]; const s = (ty, src) => { const x = pg.createShader(ty); pg.shaderSource(x, src); pg.compileShader(x); return x; }; const x = pg.createProgram(); pg.attachShader(x, s(pg.VERTEX_SHADER, vs)); pg.attachShader(x, s(pg.FRAGMENT_SHADER, HEAD + MAINS[k])); pg.linkProgram(x); return (pp[k] = pg.getProgramParameter(x, pg.LINK_STATUS) ? x : null); };
+  const pbuild = (k) => { if (k in pp) return pp[k]; const s = (ty, src) => { const x = pg.createShader(ty); pg.shaderSource(x, src); pg.compileShader(x); return x; }; const x = pg.createProgram(); pg.attachShader(x, s(pg.VERTEX_SHADER, vs)); pg.attachShader(x, s(pg.FRAGMENT_SHADER, (k === 'halftone' ? MAINS[k] : HEAD + MAINS[k]))); pg.linkProgram(x); return (pp[k] = pg.getProgramParameter(x, pg.LINK_STATUS) ? x : null); };
   const ptick = (now) => {
     const live = [...document.querySelectorAll('canvas[data-sky-preview]')];
     if (!live.length) { prun = false; return; }
@@ -253,7 +310,7 @@ float fbm(vec2 p){float v=0.,a=.5;mat2 R=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++)
     if (document.hidden || now - plast < 50) return; plast = now;
     for (const el of live) {
       const x = MAINS[el.dataset.skyPreview] && pbuild(el.dataset.skyPreview); if (!x) continue;
-      pg.useProgram(x); const u = (n) => pg.getUniformLocation(x, n);
+      pg.useProgram(x); const ht = el.dataset.skyPreview === "halftone"; const u = (n) => pg.getUniformLocation(x, ht ? htNames[n] || n : n); if (ht) {pg.uniform1f(u("cell"),3);pg.uniform1f(u("seed"),7);}
       const l = pg.getAttribLocation(x, 'p'); pg.bindBuffer(pg.ARRAY_BUFFER, pbuf); pg.enableVertexAttribArray(l); pg.vertexAttribPointer(l, 2, pg.FLOAT, false, 0, 0);
       pg.uniform2f(u('r'), PW, PH); pg.uniform1f(u('t'), simT + now / 1000 * 1.5); pg.uniform2f(u('m'), 0, 0);
       KEYS.forEach((k, i) => pg.uniform3f(u(k), ...cur[i])); pg.uniform1f(u('lm'), cur[4][0]);
