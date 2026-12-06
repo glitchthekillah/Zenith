@@ -40,6 +40,7 @@ window.__zenithBack = () => {
     if (location.hash.replace(/^#\/?/, '').split('/')[0] in { '': 1, home: 1 }) return false;
     escape(); return true;
   }
+  if (/^#\/welcome/.test(location.hash)) return false; // nothing behind the first-run screen
   if (history.state && history.state.zi > 0) { history.back(); return true; }
   const home = /^#\/?(home)?$/.test(location.hash);
   if (!home) { location.hash = '#/home'; return true; }
