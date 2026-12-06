@@ -85,6 +85,13 @@ body.desktop{--tb:36px}
 .field input,.field select{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;padding:0 14px;font-size:15px}
 .field .i{margin-left:14px;color:var(--mute)}
 label.lab{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
+/* Grid and flex items default to their content's min width; an input's intrinsic width pushed fields and buttons
+   past narrow phone and foldable screens. Let form contents shrink to their container instead. */
+label.lab{grid-template-columns:minmax(0,1fr);min-width:0}
+.field,form,form>*{min-width:0;max-width:100%}
+form[style*="grid"],.login-card form{grid-template-columns:minmax(0,1fr)}
+/* The generic input box style below must not draw a second box inside a .field */
+.field input[type],.field input:not([type]){background:none;border:0;border-radius:0;height:100%}
 select,input[type=number],input[type=text],input[type=url],input[type=password]{background:var(--well);border:1px solid var(--line2);border-radius:12px;height:40px;padding:0 12px;outline:none}
 select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7a4bb' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
 select option{background:#14121e;color:#f3f1fa}
@@ -1204,3 +1211,95 @@ body.tv #view .row { margin-block:clamp(1rem,2.2vh,2rem); }
 body.tv #view .row-head { margin-bottom:.25rem; }
 body.tv #view .strip { padding-block:.6rem .85rem; }
 body.tv #view .strip .card b { line-height:1.2; }
+
+/* ── TV, Wholphin-style ──────────────────────────────────────────────────────────────────────────
+   No top bar: a slim left rail (profile, search, sections, settings) that widens with focus, the focused
+   title's backdrop filling the screen behind its title, facts and overview, and rows of cards below.
+   Focus is always obvious from across the room: a bright ring and a lift on the focused card. */
+body.tv #top { display:none !important; }
+body.tv #app { z-index:1; background:transparent; scroll-padding-top:42vh; }
+body.tv #tabbar:not([hidden]) { justify-content:space-between; padding-block:1.25rem; }
+body.tv #tabbar .nav-group { display:flex; flex-direction:column; gap:.5rem; }
+body.tv #tabbar .navlink { align-items:center; gap:.85rem; min-height:3rem; padding:0 .8rem; border-radius:999px; color:var(--mute); font-size:1.05rem; font-weight:650; text-decoration:none; background:none; border:0; }
+body.tv #tabbar .navlink .i { width:1.5rem; height:1.5rem; flex:none; }
+body.tv #tabbar .nav-profile .av, body.tv #tabbar .nav-profile img, body.tv #tabbar .nav-profile > span:first-child { width:2rem; height:2rem; border-radius:50%; flex:none; }
+body.tv #tabbar .navlink:focus-visible { background:var(--text); color:var(--bg); box-shadow:none; filter:none; translate:none; }
+body.tv #tabbar .navlink:focus-visible .i { stroke:var(--bg); }
+body.tv #tabbar:focus-within { width:15rem; }
+
+.tv-backdrop { display:none; }
+body.tv .tv-backdrop:not([hidden]) { display:block; position:fixed; inset:0; z-index:0; pointer-events:none; }
+body.tv .tv-backdrop img {
+  position:absolute; top:0; right:0; width:72vw; height:72vh; object-fit:cover; object-position:50% 25%;
+  opacity:0; transition:opacity .35s ease-out;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 38%),linear-gradient(to top,transparent 0,#000 45%);
+  -webkit-mask-composite:source-in; mask-image:linear-gradient(to right,transparent 0,#000 38%),linear-gradient(to top,transparent 0,#000 45%); mask-composite:intersect;
+}
+body.tv .tv-backdrop img.in { opacity:.9; }
+body.tv .tv-backdrop::after { content:""; position:absolute; inset:0; background:linear-gradient(to bottom,transparent 40%,var(--bg) 78%); }
+
+body.tv .tv-title-preview:not([hidden]) {
+  background:none; height:40vh; justify-content:flex-end; padding:0 max(4vw,32px) 2vh; top:0;
+}
+body.tv .tv-title-preview::after { display:none; }
+body.tv .tv-title-preview h2 { max-width:46%; font-size:clamp(1.8rem,3.4vw,3.6rem); text-shadow:0 2px 18px rgb(0 0 0 / .55); }
+body.tv .tv-title-preview small { color:var(--text); opacity:.85; font-weight:600; letter-spacing:.01em; }
+body.tv .tv-title-preview p { max-width:44%; -webkit-line-clamp:3; color:color-mix(in srgb,var(--text) 82%,transparent); }
+
+/* Cards: the ring sits on the artwork, the title brightens, nothing else gets a box */
+body.tv .strip .card:focus-visible, body.tv .grid .card:focus-visible { background:none; box-shadow:none; filter:none; translate:none; }
+body.tv .card:focus-visible .art { box-shadow:0 0 0 3px var(--text),0 14px 34px rgb(0 0 0 / .55); filter:none; }
+body.tv .card:focus-visible b { color:var(--text); }
+@media (prefers-reduced-motion:no-preference) {
+  body.tv .card .art { transition:box-shadow 120ms ease-out,scale 120ms ease-out; }
+  body.tv .card:focus-visible { scale:1; }
+  body.tv .card:focus-visible .art { scale:1.07; }
+}
+body.tv .strip { padding-inline:.5rem; overflow-y:visible; }
+body.tv #view .row-head h3 { font-weight:700; }
+
+/* Buttons and fields: a solid light pill when focused, readable from the couch */
+body.tv :is(.btn,.chip,button:not(.card),.set-tabs button,select,input):focus-visible { background:var(--text); color:var(--bg); box-shadow:none; filter:none; }
+body.tv :is(.btn,.chip,button):focus-visible .i { stroke:var(--bg); }
+
+/* Title pages: a full-screen backdrop with the actions in reach of the first press */
+body.tv .detail { min-height:86vh; }
+body.tv .detail .overview { max-width:60ch; font-size:clamp(1rem,1.3vw,1.5rem); }
+body.tv .page-search { max-width:56rem; margin:1rem 0 1.5rem; }
+body.tv .page-search .field { height:4rem; font-size:1.4rem; }
+body.tv .page-search .field input { font-size:1.4rem; }
+
+/* Profile picker on TV: big tiles in a row */
+body.tv .profiles-grid { gap:2.5rem; }
+body.tv .profile-tile .pic { width:9rem; height:9rem; }
+body.tv .profile-tile:focus-visible .pic { box-shadow:0 0 0 4px var(--text); scale:1.06; }
+
+/* Profiles: "Who's watching?" */
+dialog.picker { width:min(92vw,900px); max-width:none; text-align:center; }
+.profiles h1 { margin:8px 0 28px; font-size:clamp(26px,4vw,44px); }
+.profiles-grid { display:flex; flex-wrap:wrap; justify-content:center; gap:22px; }
+.profile-tile { display:grid; justify-items:center; gap:10px; width:clamp(96px,18vw,150px); padding:8px; border:0; background:none; color:var(--mute); font:inherit; cursor:pointer; border-radius:16px; }
+.profile-tile .pic { position:relative; display:grid; place-items:center; width:clamp(84px,15vw,128px); aspect-ratio:1; border-radius:22%; overflow:hidden; background:var(--glass2); border:1px solid var(--line2); font-size:clamp(30px,5vw,52px); font-weight:700; color:var(--text); transition:box-shadow .15s,scale .15s; }
+.profile-tile .pic img { width:100%; height:100%; object-fit:cover; }
+.profile-tile .pic .i { width:40%; height:40%; }
+.profile-tile .edit { position:absolute; inset:0; display:grid; place-items:center; background:rgb(0 0 0 / .45); }
+.profile-tile b { font-size:15px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.profile-tile:is(:hover,:focus-visible) { outline:none; color:var(--text); }
+.profile-tile:is(:hover,:focus-visible) .pic { box-shadow:0 0 0 3px var(--text); }
+.profile-tile.on b { color:var(--amber); }
+.profiles-foot { margin-top:28px; }
+.nav-profile .av-letter, .nav-profile .av-crop { display:grid; place-items:center; width:100%; height:100%; border-radius:50%; background:var(--glass2); }
+
+/* Zenith account */
+.acc-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.acc-welcome { display:grid; gap:8px; margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+.acc-welcome > span { color:var(--mute); font-size:13px; }
+.recovery-code, .pair-code { margin:18px 0; padding:16px; border-radius:14px; background:var(--well); border:1px solid var(--line2); text-align:center; font:700 clamp(20px,4vw,34px) var(--mono, ui-monospace, monospace); letter-spacing:.08em; user-select:all; overflow-wrap:anywhere; }
+.pair-code { font-size:clamp(40px,7vw,72px); letter-spacing:.2em; }
+
+/* TV title area: fixed over the top of the screen; the rows scroll beneath and fade out under it */
+body.tv .tv-title-preview:not([hidden]) { position:fixed; top:0; left:4rem; right:0; z-index:2; height:42vh; padding:0 max(4vw,32px) 1vh; }
+body.tv.tv-hero #app { -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent calc(42vh - 6px),#000 42vh); mask-image:linear-gradient(to bottom,transparent 0,transparent calc(42vh - 6px),#000 42vh); }
+body.tv.tv-hero #view { padding-top:42vh; }
+body.tv:is(.playing,.reading) .tv-title-preview, body.tv:is(.playing,.reading) .tv-backdrop { display:none !important; }
+body.tv #tabbar .nav-profile > :first-child { display:grid !important; place-items:center; overflow:hidden; font-weight:700; color:var(--text); }

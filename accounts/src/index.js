@@ -1,0 +1,201 @@
+// Zenith accounts API. Plain web standards (Request, Response, crypto.subtle) and SQLite, so it runs on
+// Cloudflare Workers + D1 today and on any server with workerd/Node + SQLite later without changes.
+//
+// The device derives two keys from the password: one proves who you are (sent, then hashed again here),
+// the other never leaves the device and unlocks your data key. Everything stored besides the email
+// address is encrypted on the device, so this server can't read anyone's servers or sign-ins.
+
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS' };
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
+const fail = (status, error) => json({ error }, status);
+const now = () => Math.floor(Date.now() / 1000);
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const random = (n) => b64(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (text) => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const B64 = /^[A-Za-z0-9+/]+=*$/;
+const field = (v, max = 512) => typeof v === 'string' && v.length > 0 && v.length <= max && B64.test(v);
+const VAULT_MAX = 900_000;
+const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// Simple fixed-window limit (per email and per address) against password guessing
+async function limited(db, key, max, windowSeconds) {
+  const t = now();
+  const row = await db.prepare('SELECT count, since FROM attempts WHERE key = ?').bind(key).first();
+  if (!row || t - row.since > windowSeconds) { await db.prepare('INSERT OR REPLACE INTO attempts (key, count, since) VALUES (?, 1, ?)').bind(key, t).run(); return false; }
+  if (row.count >= max) return true;
+  await db.prepare('UPDATE attempts SET count = count + 1 WHERE key = ?').bind(key).run();
+  return false;
+}
+
+async function session(req, db) {
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token || token.length > 100) return null;
+  const s = await db.prepare('SELECT id, user_id, seen FROM sessions WHERE token_hash = ?').bind(await sha(token)).first();
+  if (!s) return null;
+  if (now() - s.seen > 3600) await db.prepare('UPDATE sessions SET seen = ? WHERE id = ?').bind(now(), s.id).run();
+  return s;
+}
+async function newSession(db, userId, device) {
+  const token = random(32), id = crypto.randomUUID();
+  await db.prepare('INSERT INTO sessions (id, user_id, token_hash, device, created, seen) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, userId, await sha(token), String(device || 'Device').slice(0, 60), now(), now()).run();
+  return { token, sessionId: id };
+}
+// Unknown emails get a stable made-up salt, so nobody can find out who has an account
+const fakeSalt = async (secret, email) => (await sha(`${secret}|${email}`)).slice(0, 24);
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), db = env.DB;
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    let body = {};
+    if (['POST', 'PUT'].includes(req.method)) {
+      const text = await req.text();
+      if (text.length > VAULT_MAX + 10_000) return fail(413, 'That is too much data.');
+      try { body = text ? JSON.parse(text) : {}; } catch { return fail(400, 'Bad request.'); }
+    }
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    try {
+      if (path === '/v1/health') return json({ ok: true });
+
+      // Step 1 of signing in: the salt for this email (or a convincing fake one)
+      if (path === '/v1/prelogin' && req.method === 'POST') {
+        if (!EMAIL.test(email)) return fail(400, 'Enter a valid email address.');
+        const u = await db.prepare('SELECT kdf_salt FROM users WHERE email = ?').bind(email).first();
+        return json({ salt: u?.kdf_salt || await fakeSalt(env.SECRET || 'zenith', email) });
+      }
+
+      if (path === '/v1/signup' && req.method === 'POST') {
+        if (!EMAIL.test(email)) return fail(400, 'Enter a valid email address.');
+        if (await limited(db, `signup:${ip}`, 10, 3600)) return fail(429, 'Too many new accounts from here. Try again later.');
+        const need = ['salt', 'auth', 'wrapped', 'recoveryAuth', 'recoverySalt', 'recoveryWrapped'];
+        if (!need.every((k) => field(body[k]))) return fail(400, 'Bad request.');
+        if (await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) return fail(409, 'There is already a Zenith account with that email. Sign in instead.');
+        const id = crypto.randomUUID(), authSalt = random(16), recSalt = random(16);
+        await db.prepare('INSERT INTO users (id, email, kdf_salt, auth_hash, auth_salt, wrapped_key, recovery_hash, recovery_salt, recovery_wrapped, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(id, email, body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, await sha(body.recoveryAuth + recSalt), `${body.recoverySalt}|${recSalt}`, body.recoveryWrapped, now()).run();
+        return json({ ...(await newSession(db, id, body.device)), wrapped: body.wrapped });
+      }
+
+      if (path === '/v1/login' && req.method === 'POST') {
+        if (!EMAIL.test(email) || !field(body.auth)) return fail(400, 'Bad request.');
+        if (await limited(db, `login:${email}`, 10, 900) || await limited(db, `login-ip:${ip}`, 40, 900)) return fail(429, 'Too many tries. Wait 15 minutes and try again.');
+        const u = await db.prepare('SELECT id, auth_hash, auth_salt, wrapped_key FROM users WHERE email = ?').bind(email).first();
+        if (!u || !same(await sha(body.auth + u.auth_salt), u.auth_hash)) return fail(401, 'Wrong email or password.');
+        await db.prepare('DELETE FROM attempts WHERE key = ?').bind(`login:${email}`).run();
+        return json({ ...(await newSession(db, u.id, body.device)), wrapped: u.wrapped_key });
+      }
+
+      // Forgot password: the recovery code proves it's you and unlocks the data key, then a new password is set
+      if (path === '/v1/recover/prelogin' && req.method === 'POST') {
+        const u = EMAIL.test(email) && await db.prepare('SELECT recovery_salt FROM users WHERE email = ?').bind(email).first();
+        return json({ salt: u ? u.recovery_salt.split('|')[0] : await fakeSalt((env.SECRET || 'zenith') + 'r', email) });
+      }
+      if (path === '/v1/recover' && req.method === 'POST') {
+        if (!EMAIL.test(email) || !field(body.recoveryAuth)) return fail(400, 'Bad request.');
+        if (await limited(db, `recover:${email}`, 6, 3600)) return fail(429, 'Too many tries. Wait an hour and try again.');
+        const u = await db.prepare('SELECT id, recovery_hash, recovery_salt, recovery_wrapped FROM users WHERE email = ?').bind(email).first();
+        if (!u || !same(await sha(body.recoveryAuth + u.recovery_salt.split('|')[1]), u.recovery_hash)) return fail(401, "That recovery code doesn't match this account.");
+        if (!['salt', 'auth', 'wrapped'].every((k) => field(body[k]))) return json({ recoveryWrapped: u.recovery_wrapped }); // first call: hand back the locked key
+        const authSalt = random(16);
+        await db.batch([
+          db.prepare('UPDATE users SET kdf_salt = ?, auth_hash = ?, auth_salt = ?, wrapped_key = ? WHERE id = ?').bind(body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, u.id),
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+        ]);
+        return json(await newSession(db, u.id, body.device));
+      }
+
+      // TV pairing, step 1 (no account needed): the TV shows a short code
+      if (path === '/v1/pair/start' && req.method === 'POST') {
+        if (!field(body.publicKey, 300) || !field(body.secretHash, 100)) return fail(400, 'Bad request.');
+        if (await limited(db, `pair:${ip}`, 30, 3600)) return fail(429, 'Too many codes. Try again later.');
+        await db.prepare('DELETE FROM pairings WHERE created < ?').bind(now() - 600).run();
+        const bytes = crypto.getRandomValues(new Uint8Array(6));
+        const code = [...bytes].map((b) => PAIR_ALPHABET[b % PAIR_ALPHABET.length]).join('');
+        await db.prepare('INSERT INTO pairings (code, tv_public, secret_hash, created) VALUES (?, ?, ?, ?)').bind(code, body.publicKey, body.secretHash, now()).run();
+        return json({ code, expires: 600 });
+      }
+      // Step 3: the TV checks whether a signed-in phone approved it
+      const poll = path.match(/^\/v1\/pair\/([A-Z0-9]{6})\/poll$/);
+      if (poll && req.method === 'POST') {
+        const p = await db.prepare('SELECT * FROM pairings WHERE code = ?').bind(poll[1]).first();
+        if (!p || now() - p.created > 600) return fail(410, 'This code expired. Start again for a new one.');
+        if (!same(await sha(String(body.secret || '')), p.secret_hash)) return fail(403, 'Not allowed.');
+        if (!p.payload) return json({ waiting: true });
+        await db.prepare('DELETE FROM pairings WHERE code = ?').bind(p.code).run();
+        return json({ token: p.token, payload: p.payload });
+      }
+
+      // Everything below needs a signed-in device
+      const s = await session(req, db);
+      if (!s) return fail(401, 'Sign in to your Zenith account again.');
+
+      // Step 2: a signed-in phone or computer looks up the TV's code and approves it
+      const pair = path.match(/^\/v1\/pair\/([A-Z0-9]{6})$/);
+      if (pair) {
+        const p = await db.prepare('SELECT * FROM pairings WHERE code = ?').bind(pair[1]).first();
+        if (!p || now() - p.created > 600 || p.payload) return fail(404, "That code isn't valid any more. Check the TV for the current one.");
+        if (req.method === 'GET') return json({ publicKey: p.tv_public });
+        if (req.method === 'POST') {
+          if (!field(body.payload, 4000)) return fail(400, 'Bad request.');
+          const { token } = await newSession(db, s.user_id, body.device || 'TV');
+          await db.prepare('UPDATE pairings SET user_id = ?, token = ?, payload = ? WHERE code = ?').bind(s.user_id, token, body.payload, p.code).run();
+          return json({ ok: true });
+        }
+      }
+
+      if (path === '/v1/vault') {
+        if (req.method === 'GET') {
+          const v = await db.prepare('SELECT data, version, updated FROM vaults WHERE user_id = ?').bind(s.user_id).first();
+          return json(v || { data: null, version: 0 });
+        }
+        if (req.method === 'PUT') {
+          if (!field(body.data, VAULT_MAX) || !Number.isInteger(body.version)) return fail(400, 'Bad request.');
+          const v = await db.prepare('SELECT version FROM vaults WHERE user_id = ?').bind(s.user_id).first();
+          if ((v?.version || 0) !== body.version) return fail(409, 'Changed on another device.');
+          await db.prepare('INSERT OR REPLACE INTO vaults (user_id, data, version, updated) VALUES (?, ?, ?, ?)').bind(s.user_id, body.data, body.version + 1, now()).run();
+          return json({ version: body.version + 1 });
+        }
+      }
+
+      if (path === '/v1/sessions' && req.method === 'GET') {
+        const { results } = await db.prepare('SELECT id, device, created, seen FROM sessions WHERE user_id = ? ORDER BY seen DESC').bind(s.user_id).all();
+        return json({ current: s.id, sessions: results });
+      }
+      const one = path.match(/^\/v1\/sessions\/([0-9a-f-]{36}|current)$/);
+      if (one && req.method === 'DELETE') {
+        await db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').bind(one[1] === 'current' ? s.id : one[1], s.user_id).run();
+        return json({ ok: true });
+      }
+
+      if (path === '/v1/password' && req.method === 'POST') {
+        const u = await db.prepare('SELECT auth_hash, auth_salt FROM users WHERE id = ?').bind(s.user_id).first();
+        if (!field(body.currentAuth) || !same(await sha(body.currentAuth + u.auth_salt), u.auth_hash)) return fail(401, 'Your current password is wrong.');
+        if (!['salt', 'auth', 'wrapped'].every((k) => field(body[k]))) return fail(400, 'Bad request.');
+        const authSalt = random(16);
+        await db.batch([
+          db.prepare('UPDATE users SET kdf_salt = ?, auth_hash = ?, auth_salt = ?, wrapped_key = ? WHERE id = ?').bind(body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, s.user_id),
+          db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').bind(s.user_id, s.id),
+        ]);
+        return json({ ok: true });
+      }
+
+      if (path === '/v1/account' && req.method === 'DELETE') {
+        await db.batch([
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.user_id),
+          db.prepare('DELETE FROM vaults WHERE user_id = ?').bind(s.user_id),
+          db.prepare('DELETE FROM users WHERE id = ?').bind(s.user_id),
+        ]);
+        return json({ ok: true });
+      }
+
+      return fail(404, 'Not found.');
+    } catch (e) {
+      console.error(e);
+      return fail(500, 'The Zenith account service had a problem. Try again in a moment.');
+    }
+  },
+};

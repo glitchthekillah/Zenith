@@ -50,6 +50,17 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     applyBars(resources.configuration)
+    // Back (phone button or TV remote) goes to the app first: it closes the player, menus and dialogs and steps
+    // back through pages. Only when the app says it's at the start does Android leave it.
+    onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        val web = mainWebView
+        if (web == null) { moveTaskToBack(true); return }
+        web.evaluateJavascript("(function(){try{return !!(window.__zenithBack&&window.__zenithBack())}catch(e){return false}})()") { handled ->
+          if (handled != "true") moveTaskToBack(true)
+        }
+      }
+    })
   }
 
   override fun onWebViewCreate(webView: WebView) {

@@ -16,23 +16,37 @@ export function installTvNavigation() {
   const summary = document.createElement('p');
   const artwork = document.createElement('img');
   artwork.alt = '';
-  preview.append(artwork, heading, details, summary);
-  app.insertBefore(preview, document.getElementById('view'));
+  // Wholphin-style: the focused title's backdrop fills the screen behind everything, fading into the rows.
+  const stage = document.createElement('div');
+  stage.className = 'tv-backdrop';
+  stage.hidden = true;
+  stage.append(artwork);
+  artwork.addEventListener('load', () => artwork.classList.add('in'));
+  artwork.addEventListener('error', () => { stage.hidden = true; });
+  document.body.insertBefore(stage, app);
+  preview.append(heading, details, summary);
+  // The title area is fixed above the rows; rows scroll up underneath it and fade out (body.tv-hero).
+  document.body.insertBefore(preview, app.nextSibling);
+  new MutationObserver(() => {
+    stage.hidden = preview.hidden || artwork.hidden;
+    document.body.classList.toggle('tv-hero', !preview.hidden);
+  }).observe(preview, {attributes:true, attributeFilter:['hidden']});
   document.addEventListener('focusin', ({target}) => {
     const strip = target.closest('.strip');
     if (strip) rowMemory.set(strip, target);
     const card = target.closest('[data-tv-preview]');
-    if (!card && sidebar.contains(target)) return;
-    preview.hidden = !card;
+    // Keep the last title up while focus visits other controls on the same page, so the layout never jumps
     if (!card) return;
+    preview.hidden = false;
     heading.textContent = card.querySelector('b')?.textContent || '';
-    details.textContent = card.querySelector('small')?.textContent || '';
+    details.textContent = card.dataset.tvMeta || card.querySelector('small')?.textContent || '';
     details.hidden = !details.textContent;
     summary.textContent = card.dataset.tvPreview || '';
     summary.hidden = !summary.textContent;
     const src = card.dataset.tvArt || card.querySelector('img')?.getAttribute('src');
     artwork.hidden = !src;
-    if (src && artwork.getAttribute('src') !== src) artwork.src = src;
+    stage.hidden = !src;
+    if (src && artwork.getAttribute('src') !== src) { artwork.classList.remove('in'); artwork.src = src; }
   });
   window.addEventListener('hashchange', () => { preview.hidden = true; });
   const focus = el => {

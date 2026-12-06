@@ -35,9 +35,7 @@ body.phone #player .pl-btn.play::before{content:none}
 
 /* Tablets and phones turned sideways in the app: the wide layout, below the status bar */
 @media (min-width:700px){
-body.phone #tabbar{display:none!important}
-body.phone #app{padding-top:var(--st)}
-body.phone .top{top:12px}
+body.phone #app{padding-top:0}
 }
 
 /* Phones */
@@ -119,3 +117,48 @@ body.phone .profile-info small .i{display:inline-block;vertical-align:-2px;margi
 :root[data-style=phantom] body.phone #tabbar .navlink.on{transform:skew(var(--skew))}
 :root[data-style=marathon] body.phone .hello::before{content:none}
 :root[data-style=marathon] body.phone #tabbar .navlink.on{box-shadow:none}
+
+/* ── Phones, tablets and foldables, Jellyfin mobile-style ─────────────────────────────────────────
+   A solid app bar (menu, Zenith, search, your picture) and a slide-in menu instead of a tab bar, at every
+   width, so a foldable keeps the same app when it opens. Content is touch-sized and never wider than the screen. */
+body.phone{--tabs:0px}
+body.phone #app{inset:0;padding-bottom:calc(var(--sb) + 12px);overflow-x:hidden}
+body.phone #view{max-width:100%;overflow-x:clip}
+body.phone .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:6px;margin:0;padding:calc(var(--st) + 8px) 10px 8px;border-radius:0;border-width:0 0 1px;transform:none!important;box-shadow:none;max-width:none}
+body.phone .top .brand{margin:0 auto 0 2px;display:flex;align-items:center;gap:8px}
+body.phone .top .brand b{display:inline;font-size:20px}
+body.phone .top .grow{display:none}
+body.phone .top .icon-btn{display:inline-grid!important;width:44px;height:44px}
+body.phone .top .me{width:36px;height:36px;border-radius:50%;border:0;padding:0;flex:none}
+body.phone .top .menu-btn .i{width:24px;height:24px}
+
+/* Menu drawer */
+body.phone #tabbar{position:fixed!important;top:0;bottom:0;left:0;right:auto;z-index:60;display:flex!important;flex-direction:column;justify-content:flex-start;gap:2px;width:min(82vw,320px);padding:calc(var(--st) + 14px) 10px calc(var(--sb) + 14px);border-top:0;border-right:1px solid var(--line);background:var(--panel)!important;transform:translateX(-102%);transition:transform .22s ease-out;overflow-y:auto}
+body.phone.drawer-open #tabbar{transform:none;box-shadow:12px 0 40px rgb(0 0 0 / .45)}
+body.phone #tabbar[hidden]{display:none!important}
+body.phone #tabbar .drawer-head{display:flex;align-items:center;gap:10px;padding:6px 12px 16px;font-size:22px}
+body.phone #tabbar .navlink{flex:none;flex-direction:row;justify-content:flex-start;gap:16px;height:48px;padding:0 14px;border-radius:12px;font-size:15px;font-weight:600;color:var(--text);background:none;border:0;text-align:left}
+body.phone #tabbar .navlink span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.phone #tabbar .navlink.on{background:var(--glass2);color:var(--amber)}
+body.phone #tabbar .nav-profile{height:56px;margin-bottom:8px;border-bottom:1px solid var(--line);border-radius:12px 12px 0 0}
+body.phone #tabbar .nav-profile > :first-child{width:32px;height:32px;border-radius:50%;flex:none;overflow:hidden}
+.drawer-scrim{display:none}
+body.phone.drawer-open .drawer-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgb(0 0 0 / .5)}
+body.phone.playing #tabbar,body.phone.reading #tabbar{display:none!important}
+body.phone #toasts,body.phone #server-loading{bottom:calc(var(--sb) + 14px)}
+body.phone #update{bottom:calc(var(--sb) + 12px)}
+
+/* Search page box */
+body.phone .page-search{margin:4px 0 16px}
+body.phone .page-search .field{height:48px}
+
+/* Landscape phones and open foldables: posters fill the width in more columns, dialogs stay inside the screen */
+body.phone dialog.modal{width:min(calc(100vw - 24px),560px)}
+@media (min-width:700px){
+body.phone main{padding:14px 20px 24px}
+body.phone main .shelf{margin-left:-20px;margin-right:-20px}
+}
+@media (orientation:landscape) and (max-height:500px){
+body.phone .top{padding-top:calc(var(--st) + 4px);padding-bottom:4px}
+body.phone .detail-in{padding-top:110px}
+}

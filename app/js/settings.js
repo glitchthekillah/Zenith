@@ -6,6 +6,8 @@ import * as seerr from './seerr.js';
 import * as rq from './requests.js';
 import { applyPictureBg, saveImage, savedImage, findTitles } from './backdrop.js';
 import { avatarHtml, hasAvatar, pickAvatar, clearAvatar } from './avatar.js';
+import { accountPanel } from './account.js';
+import { profiles } from './profiles.js';
 import { LANGS, SUB_COLORS, SUB_BG_COLORS, SUB_BGS, SUB_EDGES, SUB_FONTS, SUB_WEIGHTS, SUB_PRESETS, subDefaults, applySubStyle } from './tracks.js';
 
 // Background palettes: ink (the darkest), two clouds and the light thread
@@ -143,7 +145,10 @@ route('welcome', async () => `<div class="login"><div class="login-card"><div cl
   <label class="lab">Password<div class="field">${icon('lock')}<input name="password" type="password" autocomplete="current-password"></div></label>
   <p class="err" id="first-err"></p><button class="btn gold big">Sign in</button></form>
   <button class="btn" style="width:100%;margin-top:10px" data-qc>Use Quick Connect instead</button>
-  <small>No Jellyfin? <a href="#/settings">Set up other servers</a> instead. Your password goes only to your server.</small></div></div>`);
+  <small>No Jellyfin? <a href="#/settings">Set up other servers</a> instead. Your password goes only to your server.</small>
+  <div class="acc-welcome"><span>Already use Zenith somewhere else?</span>
+    ${document.body.classList.contains('tv') ? '<button class="btn" data-acc-open="tv">Sign in with your phone</button>' : ''}<button class="btn" data-acc-open="in">Sign in to your Zenith account</button>
+    ${profiles.list().length > 1 ? '<button class="btn" data-switch-profile>Switch profile</button>' : ''}</div></div></div>`);
 
 document.addEventListener('submit', async (e) => {
   if (e.target.id === 'first-form') {
@@ -299,11 +304,13 @@ route('settings', async (sub) => {
   <div class="set-wrap">
     <nav class="set-tabs" role="tablist">${tabs.map(([k, ic, l]) => `<button role="tab" data-tab="${k}" class="${setTab === k ? 'on' : ''}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
     <div class="set-body">
-    ${pane('profile', 'Profile', 'Your picture and name. Kept only in this app on this device, never sent anywhere.', `
+    ${pane('profile', 'Profile', 'Your picture, name, profiles and Zenith account.', `
       <div class="profile-card"><div class="profile-pic">${avatarHtml(settings.profile.name || settings.servers.jellyfin?.name || '?')}</div>
         <div class="profile-info"><b>${esc(settings.profile.name || settings.servers.jellyfin?.name || 'You')}</b><small>${icon('lock')} Stored on this device only. Pictures and GIFs both work.</small>
           <div class="profile-acts"><label class="btn small gold" style="cursor:pointer">${icon('user')} ${hasAvatar() ? 'Change picture' : 'Choose a picture'}<input type="file" accept="image/*" data-avatar hidden></label>${hasAvatar() ? '<button class="btn small" data-avatar-clear>Remove</button>' : ''}</div></div></div>
-      ${group('', `<label class="set-row"><div><b>Name</b><small>Used for your greeting on Home.</small></div><input class="inp" data-set="profile.name" value="${esc(settings.profile.name)}" placeholder="${esc(settings.servers.jellyfin?.name || 'Your name')}" maxlength="32"></label>`)}`)}
+      ${group('', `<label class="set-row"><div><b>Name</b><small>Used for your greeting on Home.</small></div><input class="inp" data-set="profile.name" value="${esc(settings.profile.name)}" placeholder="${esc(settings.servers.jellyfin?.name || 'Your name')}" maxlength="32"></label>`)}
+      ${group('Profiles', `<div class="set-row"><div><b>Who's watching</b><small>${profiles.list().length} profile${profiles.list().length === 1 ? '' : 's'} on this device. Each has its own picture, servers and settings.</small></div><button class="btn small" data-switch-profile>Switch or add</button></div><label class="set-row"><div><b>Ask on start</b><small>Show the profile picker when Zenith opens (with more than one profile).</small></div><span class="switch"><input type="checkbox" data-profiles-ask ${profiles.askOnStart ? 'checked' : ''}><span></span></span></label>`)}
+      ${accountPanel()}`)}
     ${pane('look', 'Appearance', 'Light or dark, and the colours of the moving background.', `
       ${group('Style', `<div class="style-cards">${STYLES.map(([k, l, d]) => `<button class="style-card ${styleNow() === k ? 'on' : ''}" data-style-pick="${k}"><span class="sc-prev sc-${k}"><i></i><i></i><i></i><b></b></span><span class="sc-txt"><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>`)}
       ${styleNow() === 'marathon' ? group('Marathon', `<div class="set-row"><div><b>Accent</b><small>The colour of tags, frames and buttons.</small></div><div class="m-accents">${M_ACCENTS.map(([k, l, c]) => `<button class="m-accent ${(settings.look.mAccent || 'acid') === k ? 'on' : ''}" data-m-accent="${k}" title="${l}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>

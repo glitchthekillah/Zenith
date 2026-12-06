@@ -3,12 +3,17 @@
 // and the chosen crop is applied when they are shown.
 import { settings, save, emit, render, modal, esc, toast } from './core.js';
 
-const DB = 'zenith-local', STORE = 'files', KEY = 'avatar';
+const DB = 'zenith-local', STORE = 'files';
+// One picture per profile; the first profile keeps the original key.
+export const avatarKey = (id) => { if (!id) { try { id = JSON.parse(localStorage.getItem('zenith-profiles') || '{}').active; } catch {} } return !id || id === 'p1' ? 'avatar' : 'avatar:' + id; };
 const db = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(STORE, mode); const q = fn(t.objectStore(STORE)); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); };
-const put = (blob) => tx('readwrite', (s) => s.put(blob, KEY));
-const get = () => tx('readonly', (s) => s.get(KEY));
-const del = () => tx('readwrite', (s) => s.delete(KEY));
+const put = (blob, key = avatarKey()) => tx('readwrite', (s) => s.put(blob, key));
+export const getAvatar = (key = avatarKey()) => tx('readonly', (s) => s.get(key));
+const get = () => getAvatar();
+export const deleteAvatar = (key = avatarKey()) => tx('readwrite', (s) => s.delete(key));
+export const putAvatar = put;
+const del = () => deleteAvatar();
 
 let url = '';
 export const hasAvatar = () => !!url;

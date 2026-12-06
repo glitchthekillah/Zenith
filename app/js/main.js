@@ -4,6 +4,9 @@ import * as jf from './jellyfin.js';
 import * as kv from './kavita.js';
 import * as rq from './requests.js';
 import { installTvNavigation } from './tv-navigation.js';
+import './shell.js';
+import { startProfiles } from './profiles.js';
+import './account.js';
 import './watch.js';
 import './read.js';
 import './request.js';
@@ -101,9 +104,22 @@ function topBar() {
   const tabs = $('#tabbar');
   if (tabs) {
     tabs.hidden = !phone && !television;
-    const tvTools = television ? `<a class="navlink" data-nav="settings" href="#/settings" aria-label="Settings">${icon('settings')}<span>Settings</span></a>` : '';
-    tabs.innerHTML = phone || television ? navLinks + tvTools : '';
-    if (television) tabs.setAttribute('aria-label', 'Main navigation');
+    // TV (Wholphin-style rail) and phone (Jellyfin-style drawer): search, settings and the profile live in the menu.
+    const searchLink = `<a class="navlink" data-nav="search" href="#/search/" aria-label="Search">${icon('search')}<span>Search</span></a>`;
+    const tools = `<a class="navlink" data-nav="settings" href="#/settings" aria-label="Settings">${icon('settings')}<span>Settings</span></a>`;
+    const who = `<button class="navlink nav-profile" data-switch-profile aria-label="Switch profile">${avatarHtml(name)}<span>${esc(name)}</span></button>`;
+    tabs.innerHTML = television ? `<div class="nav-group">${who}</div><div class="nav-group">${searchLink}${navLinks}</div><div class="nav-group">${tools}</div>`
+      : phone ? `<div class="drawer-head"><span class="orb"></span><b>zenith</b></div>${who}${navLinks}${searchLink}${tools}` : '';
+    if (television || phone) tabs.setAttribute('aria-label', 'Main navigation');
+  }
+  // TV has no top bar (CSS hides it); it stays "shown" so routing doesn't rebuild the rail under the remote's focus.
+  if (television) { $('#top').innerHTML = ''; paintNav(); paintServerLoading(); return; }
+  if (phone) {
+    // Jellyfin mobile: menu button, page title, search and your picture.
+    $('#top').innerHTML = `<button class="icon-btn menu-btn" data-drawer aria-label="Menu">${icon('list')}</button><a class="brand" href="#/home"><span class="orb"></span><b>zenith</b></a><span class="grow"></span>
+      <a class="icon-btn" href="#/search/" aria-label="Search">${icon('search')}</a>
+      <button class="me" data-switch-profile aria-label="${esc(name)}" style="display:grid;place-items:center;overflow:hidden">${avatarHtml(name)}</button>`;
+    paintNav(); paintServerLoading(); return;
   }
   $('#top').innerHTML = `<a class="brand" href="#/home"><span class="orb"></span><b>zenith</b></a>
     <div class="hist"><button class="icon-btn" data-hist="-1" title="Back (Alt+Left)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button class="icon-btn" data-hist="1" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
@@ -117,7 +133,7 @@ function topBar() {
 }
 function paintNav() {
   const { name } = current();
-  const group = { item: 'home', library: 'home', series: 'read', 'request-item': 'request', 'request-search': 'request', requests: 'request' }[name] || name;
+  const group = { item: 'home', library: 'home', series: 'read', 'request-item': 'request', 'request-search': 'request', requests: 'request', person: 'search' }[name] || name;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === group));
 }
 on('route', paintNav);
@@ -141,9 +157,12 @@ on('route', () => { $('#app').scrollTop = 0; });
 // Start
 const anyServer = jf.ready() || kv.ready() || rq.provider();
 if (!anyServer && !/^#\/(settings|welcome)/.test(location.hash)) location.hash = '#/welcome';
+// Signed in from the welcome page (account or TV code): start on Home
+if (anyServer && /^#\/welcome/.test(location.hash)) location.hash = '#/home';
 if (anyServer || /^#\/settings/.test(location.hash)) topBar();
 on('route', ({ name }) => { if (name !== 'welcome' && $('#top').hidden) topBar(); if (name === 'welcome') $('#top').hidden = true; });
 render();
+startProfiles();
 
 // Seerr and ask-site sign-ins are cookies that end when the app closes; check and ask again if needed
 setTimeout(async () => {

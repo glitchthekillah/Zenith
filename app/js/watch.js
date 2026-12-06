@@ -89,8 +89,15 @@ export function card(it, { wide = false, badge = '', asShow = false, kindBadge =
   const href = asShow && it.SeriesId ? `#/item/${it.SeriesId}${gsuf(it)}` : season ? `#/item/${it.SeriesId}${gsuf(it)}/${it.Id}` : `#/item/${it.Id}${gsuf(it)}`;
   const playId = asShow && it.SeriesId ? it.SeriesId : it.Id;
   const unplayed = it.UserData?.UnplayedItemCount;
-  const preview = document.body?.classList.contains('tv') && current().name === 'home'
-    ? ` data-tv-preview="${esc(it.Overview || '')}" data-tv-art="${esc(jf.img(it, 'Backdrop', 960) || pic || '')}"` : '';
+  // TV: every card feeds the big title area above the rows (backdrop, title, facts, overview), like Wholphin.
+  const tvMeta = () => {
+    const runtime = it.RunTimeTicks && !['Series', 'Season'].includes(it.Type) ? fmtRuntime(it.RunTimeTicks) : '';
+    const rating = it.CommunityRating ? `★ ${Math.round(it.CommunityRating * 10) / 10}` : '';
+    return [ep ? `${epCode} · ${it.Name}` : '', it.ProductionYear, runtime, it.OfficialRating, rating, (it.Genres || []).slice(0, 2).join(', ')].filter(Boolean).join('  ·  ');
+  };
+  const backdrop = () => jf.img(it, 'Backdrop', 1280) || (it.SeriesId ? jf.img({ Id: it.SeriesId, ImageTags: {}, BackdropImageTags: it.ParentBackdropImageTags || [] }, 'Backdrop', 1280) : '') || pic || '';
+  const preview = document.body?.classList.contains('tv')
+    ? ` data-tv-preview="${esc(it.Overview || '')}" data-tv-art="${esc(backdrop())}" data-tv-meta="${esc(tvMeta())}"` : '';
   return `<a class="card"${preview} href="${href}" data-id="${it.Id}" data-g="${esc(it._g || groups.active().id)}">
     <div class="art${wide ? ' wide' : ''}">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : `<div class="ph">${esc(title)}</div>`}
       ${badge ? `<span class="badge amber">${esc(badge)}</span>` : ''}
@@ -636,8 +643,14 @@ document.addEventListener('click', (e) => {
 route('search', (q = '', category = 'all') => {
   category = validCategory(category);
   q = q.trim();
-  if (q.length < 2) return `<div class="empty"><h2>Search</h2><p>Type at least two letters in the search box.</p></div>`;
-  const heading = `<div class="page-head"><div><span class="kicker">Search</span><h1>${esc(q)}</h1></div></div>`;
+  // TV and phones have no top bar search, so the Search tab opens this page with its own box.
+  const ownBox = !!(document.body?.classList.contains('tv') || document.body?.classList.contains('phone'));
+  if (q.length < 2) return ownBox
+    ? `<div class="page-head"><div><span class="kicker">Search</span><h1>Find something to watch or read</h1></div></div><form class="search page-search" id="top-search" role="search"><div class="field">${icon('search')}<input name="q" value="${esc(q)}" placeholder="Movies, shows, books, people" autocomplete="off" enterkeyhint="search" aria-label="Search"></div></form>`
+    : `<div class="empty"><h2>Search</h2><p>Type at least two letters in the search box.</p></div>`;
+  const heading = ownBox
+    ? `<form class="search page-search" id="top-search" role="search"><div class="field">${icon('search')}<input name="q" value="${esc(q)}" placeholder="Movies, shows, books, people" autocomplete="off" enterkeyhint="search" aria-label="Search"></div></form>`
+    : `<div class="page-head"><div><span class="kicker">Search</span><h1>${esc(q)}</h1></div></div>`;
   const tabs = categoryTabs(category, 'data-search-category', (k) => `#/search/${encodeURIComponent(q)}/${k}`);
   return heading + tabs + defer(async (publish, alive) => {
     const video = new Map(), reading = new Map(); let req = null, pending = 0;
