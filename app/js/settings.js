@@ -260,7 +260,7 @@ function connectDialog(kind, gid = '') {
   const guess = settings.servers.jellyfin?.url || '';
   modal(`<h2>Connect ${esc(name)}</h2><p style="color:var(--mute);margin:0 0 16px">${esc(desc)}</p>
     <form data-connect="${k}" data-gid="${esc(gid)}" style="display:grid;gap:12px"><label class="lab">Address<div class="field">${icon('link')}<input name="url" placeholder="https://${k}.example.com" value="${k === 'jellyfin' ? esc(guess) : ''}" required></div></label>
-    <label class="lab">${esc(user)}<div class="field">${icon('user')}<input name="username" value="${k !== 'kavita' ? esc(settings.servers.jellyfin?.name || '') : ''}" autocomplete="username" ${k === 'kavita' ? '' : 'required'}></div></label>
+    <label class="lab">${esc(user)}<div class="field">${icon('user')}<input name="username" value="${k !== 'kavita' ? esc(settings.servers.jellyfin?.name || '') : ''}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" ${k === 'kavita' ? '' : 'required'}></div></label>
     <label class="lab">Password<div class="field">${icon('lock')}<input name="password" type="password" autocomplete="current-password"></div></label>
     ${k === 'seerr' ? '<label class="set-row" style="border:0;padding:0"><div><b>Seerr account (email)</b><small>Instead of the Jellyfin account</small></div><span class="switch"><input type="checkbox" name="local"><span></span></span></label>' : ''}
     <p class="err"></p><button class="btn gold big">Connect</button></form>

@@ -21,7 +21,11 @@ export async function signInWithKey(url, apiKey) {
 export async function signIn(url, username, password) {
   if (!username && /^[\w-]{20,}$/.test(password)) return signInWithKey(url, password);
   const r = await http(url + '/api/Account/login', { method: 'POST', body: { username, password } }).catch((e) => {
-    throw new Error(e.status === 401 ? 'Wrong Kavita username or password.' : e.status ? e.message : "Couldn't reach that Kavita server. Check the address.");
+    // Kavita answers 401 for a wrong password, but also for accounts that only sign in through a button such as
+    // Jellyfin (no Kavita password) and for locked accounts, so don't claim the password is wrong.
+    throw new Error(e.status === 401
+      ? "Kavita didn't accept that username and password. If you sign in to Kavita with a button such as Jellyfin, use Sign in on the Kavita website below."
+      : e.status ? e.message : "Couldn't reach that Kavita server. Check the address.");
   });
   settings.servers.kavita = { url, token: r.token, refreshToken: r.refreshToken, apiKey: r.apiKey, name: r.username };
   save();
@@ -31,11 +35,16 @@ export async function signIn(url, username, password) {
 // such as its "Jellyfin" button. The app keeps the sign-in Kavita saves.
 export async function signInWithWebsite(url) {
   url = String(url).replace(/\/+$/, '');
-  const r = desktop?.webLogin ? await desktop.webLogin(url) : await browserWebLogin(url, async login => {
+  const verify = async login => {
     const account = await http(url + '/api/Account', { headers: { Authorization: 'Bearer ' + login.token } });
     if (account.username !== login.username) throw new Error('Account mismatch');
     return login;
-  });
+  };
+  // Android can't open a second app window, so the sign-in page runs in a native full-screen view instead.
+  const android = window.ZenithAndroid?.webLogin ? await androidWebLogin(url) : null;
+  const r = android ? await verify(android).catch(() => { throw new Error('Kavita signed in, but Zenith could not verify the connection. Try again.'); })
+    : window.ZenithAndroid?.webLogin ? null
+    : desktop?.webLogin ? await desktop.webLogin(url) : await browserWebLogin(url, verify);
   if (!r) throw new Error('Sign-in was closed before it finished.');
   let { token = '', refreshToken = '', apiKey, username, cookie = false } = r;
   if (!apiKey) {
@@ -47,6 +56,19 @@ export async function signInWithWebsite(url) {
   settings.servers.kavita = { url, token, refreshToken, apiKey, cookie: !!cookie, name: username || 'Kavita' };
   save();
   return settings.servers.kavita;
+}
+// Resolves with { token, refreshToken, apiKey, username } once the native sign-in view reports it, or null if closed.
+function androidWebLogin(url) {
+  const nonce = crypto.randomUUID().replace(/-/g, '');
+  return new Promise((resolve, reject) => {
+    window.__zenithWebLogin = (from, result) => {
+      if (from !== nonce) return;
+      delete window.__zenithWebLogin;
+      if (result?.error) return reject(new Error(String(result.error)));
+      resolve(typeof result?.token === 'string' && result.token && typeof result.username === 'string' ? result : null);
+    };
+    window.ZenithAndroid.webLogin(url, nonce);
+  });
 }
 export function signOut() { settings.servers.kavita = null; save(); }
 // Kavita tokens expire; refresh once when a request says we're signed out
