@@ -85,11 +85,6 @@ body.desktop{--tb:36px}
 .field input,.field select{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;padding:0 14px;font-size:15px}
 .field .i{margin-left:14px;color:var(--mute)}
 label.lab{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
-/* Grid and flex items default to their content's min width; an input's intrinsic width pushed fields and buttons
-   past a narrow phone dialog. Let form contents shrink to the dialog instead. */
-label.lab{grid-template-columns:minmax(0,1fr);min-width:0}
-.field,dialog form,dialog form>*{min-width:0;max-width:100%}
-dialog form[style*="grid"]{grid-template-columns:minmax(0,1fr)}
 select,input[type=number],input[type=text],input[type=url],input[type=password]{background:var(--well);border:1px solid var(--line2);border-radius:12px;height:40px;padding:0 12px;outline:none}
 select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7a4bb' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px}
 select option{background:#14121e;color:#f3f1fa}
@@ -1160,3 +1155,52 @@ body.tv :is(.card,.person):focus-visible .art { filter:brightness(1.18); }
 }
 
 body.tv:is(.playing,.reading) #tabbar { display:none; }
+
+/* TV title area shares its left margin with the shelves underneath. */
+body.tv .tv-title-preview:not([hidden]) {
+  position:sticky; top:5rem; z-index:10; isolation:isolate; overflow:hidden;
+  display:flex; flex-direction:column; justify-content:flex-end; gap:.4em;
+  height:clamp(10rem,32vh,25rem); padding:1.5vh max(4vw,32px) 2.5vh;
+  background:var(--bg,#100e17); color:var(--text); pointer-events:none;
+}
+body.tv .tv-title-preview img {
+  position:absolute; inset:0 0 0 auto; width:74%; height:100%; object-fit:cover;
+  object-position:50% 38%; z-index:-2;
+  mask-image:linear-gradient(to right,transparent,#000 52%);
+}
+body.tv .tv-title-preview::after {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(0deg,var(--bg) 0%,transparent 42%);
+}
+body.tv .tv-title-preview h2, body.tv .tv-title-preview p {
+  margin:0; max-width:52%; display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden;
+}
+body.tv .tv-title-preview h2 { font-size:clamp(1.6rem,3.5vw,4rem); line-height:1.07; -webkit-line-clamp:2; }
+body.tv .tv-title-preview small { color:var(--amber); font-weight:650; font-size:clamp(.875rem,1.2vw,1.5rem); }
+body.tv .tv-title-preview p { font-size:clamp(.95rem,1.25vw,1.6rem); line-height:1.4; -webkit-line-clamp:2; }
+body.tv .tv-title-preview [hidden] { display:none; }
+body.tv .row-head h3 { font-size:clamp(1.15rem,1.8vw,2.2rem); }
+body.tv .strip .card .art { border-radius:clamp(6px,.6vw,12px); }
+body.tv .strip .card:focus-visible b { color:var(--amber); }
+body.tv #tabbar .navlink.on { color:var(--amber); }
+@media (max-height:540px) {
+  body.tv .tv-title-preview:not([hidden]) { height:28vh; min-height:0; }
+  body.tv .tv-title-preview h2, body.tv .tv-title-preview p { -webkit-line-clamp:1; }
+}
+
+/* A continuous TV browsing surface lets the selected sky show through. */
+body.tv #tabbar:not([hidden]) {
+  background:linear-gradient(to right,var(--panel),color-mix(in srgb,var(--panel) 82%,transparent));
+  border-inline-end:1px solid var(--line);
+}
+body.tv #tabbar:focus-within { box-shadow:1rem 0 3rem rgb(0 0 0 / .22); }
+body.tv .tv-title-preview:not([hidden]) {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 85%,transparent),transparent);
+}
+body.tv .tv-title-preview::after {
+  background:linear-gradient(0deg,color-mix(in srgb,var(--bg) 68%,transparent),transparent 40%);
+}
+body.tv #view .row { margin-block:clamp(1rem,2.2vh,2rem); }
+body.tv #view .row-head { margin-bottom:.25rem; }
+body.tv #view .strip { padding-block:.6rem .85rem; }
+body.tv #view .strip .card b { line-height:1.2; }

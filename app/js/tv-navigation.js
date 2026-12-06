@@ -6,10 +6,52 @@ export function installTvNavigation() {
     getComputedStyle(el).visibility !== 'hidden';
   const controls = root => [...root.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(visible);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const app = document.getElementById('app');
+  const rowMemory = new WeakMap();
+  const preview = document.createElement('aside');
+  preview.className = 'tv-title-preview';
+  preview.hidden = true;
+  const heading = document.createElement('h2');
+  const details = document.createElement('small');
+  const summary = document.createElement('p');
+  const artwork = document.createElement('img');
+  artwork.alt = '';
+  preview.append(artwork, heading, details, summary);
+  app.insertBefore(preview, document.getElementById('view'));
+  document.addEventListener('focusin', ({target}) => {
+    const strip = target.closest('.strip');
+    if (strip) rowMemory.set(strip, target);
+    const card = target.closest('[data-tv-preview]');
+    if (!card && sidebar.contains(target)) return;
+    preview.hidden = !card;
+    if (!card) return;
+    heading.textContent = card.querySelector('b')?.textContent || '';
+    details.textContent = card.querySelector('small')?.textContent || '';
+    details.hidden = !details.textContent;
+    summary.textContent = card.dataset.tvPreview || '';
+    summary.hidden = !summary.textContent;
+    const src = card.dataset.tvArt || card.querySelector('img')?.getAttribute('src');
+    artwork.hidden = !src;
+    if (src && artwork.getAttribute('src') !== src) artwork.src = src;
+  });
+  window.addEventListener('hashchange', () => { preview.hidden = true; });
   const focus = el => {
     if (!el) return;
     el.focus({preventScroll:true});
-    el.scrollIntoView({behavior:reducedMotion.matches ? 'instant' : 'smooth',block:'nearest',inline:'nearest'});
+    const behavior = reducedMotion.matches ? 'instant' : 'smooth';
+    const strip = el.closest('.strip');
+    if (!strip || !app.contains(strip)) {
+      el.scrollIntoView({behavior,block:'nearest',inline:'nearest'});
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const rail = strip.getBoundingClientRect();
+    const delta = box.left < rail.left ? box.left - rail.left : Math.max(0, box.right - rail.right);
+    if (delta) strip.scrollBy({left:delta,behavior});
+    const row = strip.closest('.row') || strip;
+    const top = document.getElementById('top')?.getBoundingClientRect().bottom || 0;
+    const anchor = Math.max(top, preview.hidden ? 0 : preview.getBoundingClientRect().bottom) + 12;
+    app.scrollBy({top:row.getBoundingClientRect().top - anchor,behavior});
   };
   const entry = () => controls(document.getElementById('view'))[0];
   let returnTo, lastStep = 0;
@@ -46,6 +88,37 @@ export function installTvNavigation() {
       return;
     }
     const scope = popup || player || document.getElementById('app');
+    const strip = el.closest('.strip');
+    if (!popup && !player && strip && horizontal) {
+      const cards = controls(strip);
+      const i = cards.indexOf(el);
+      if (i >= 0) {
+        if (cards[i + step]) focus(cards[i + step]);
+        else if (step < 0) { returnTo = el; focus(sidebar.querySelector('.on') || controls(sidebar)[0]); }
+        else focus(strip.closest('.row')?.querySelector('.row-head a'));
+        return;
+      }
+    }
+    if (!popup && !player && strip && !horizontal) {
+      const row = strip.closest('.row');
+      const shelves = [...scope.querySelectorAll('.row .strip')];
+      const adjacent = shelves[shelves.indexOf(strip) + step];
+      if (row && adjacent) {
+        // Use this shortcut only between consecutive shelves. Other sections
+        // (libraries, filters, etc.) still get their own navigation stops.
+        const between = document.createRange();
+        const earlier = step > 0 ? row : adjacent.closest('.row');
+        const later = step > 0 ? adjacent.closest('.row') : row;
+        between.setStartAfter(earlier); between.setEndBefore(later);
+        const intervening = [...scope.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')]
+          .some(control => between.intersectsNode(control) && visible(control));
+        if (!intervening) {
+          const remembered = rowMemory.get(adjacent);
+          const target = remembered && adjacent.contains(remembered) && visible(remembered) ? remembered : controls(adjacent)[0];
+          if (target) { focus(target); return; }
+        }
+      }
+    }
     const list = controls(scope);
     if (!list.includes(el)) { focus(list.includes(entry()) ? entry() : list[0]); return; }
     const tabs = el.closest('.set-tabs');

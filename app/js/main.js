@@ -43,7 +43,8 @@ if (television) {
       const card = strip && cards(strip).find(el => el.getAttribute('href') === place.href);
       const first = !place && [...view.querySelectorAll('a[href],button:enabled,input:enabled,select:enabled')]
         .find(el => el.getClientRects().length && !el.closest('[inert],[hidden]'));
-      const target = card || first;
+      const homePoster = !place && current().name === 'home' && view.querySelector('.strip a.card');
+      const target = card || homePoster || first;
       if (target) target.focus({preventScroll:!card});
       return !!target;
     };
@@ -95,10 +96,15 @@ const NAV = [['home', 'home', 'Home'], ['movies', 'film', 'Movies'], ['shows', '
 function topBar() {
   const name = settings.profile?.name || settings.servers.jellyfin?.name || settings.servers.kavita?.name || settings.servers.ask?.name || '?';
   const show = { movies: jf.ready(), shows: jf.ready(), read: kv.ready(), request: !!rq.provider(), home: true };
-  const navLinks = NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('');
+  const navLinks = NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" aria-label="${l}" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('');
   $('#top').hidden = false;
   const tabs = $('#tabbar');
-  if (tabs) { tabs.hidden = !phone && !television; tabs.innerHTML = phone || television ? navLinks : ''; }
+  if (tabs) {
+    tabs.hidden = !phone && !television;
+    const tvTools = television ? `<a class="navlink" data-nav="settings" href="#/settings" aria-label="Settings">${icon('settings')}<span>Settings</span></a>` : '';
+    tabs.innerHTML = phone || television ? navLinks + tvTools : '';
+    if (television) tabs.setAttribute('aria-label', 'Main navigation');
+  }
   $('#top').innerHTML = `<a class="brand" href="#/home"><span class="orb"></span><b>zenith</b></a>
     <div class="hist"><button class="icon-btn" data-hist="-1" title="Back (Alt+Left)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button class="icon-btn" data-hist="1" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button></div>
     <nav>${navLinks}</nav>

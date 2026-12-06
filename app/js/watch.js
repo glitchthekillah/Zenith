@@ -1,5 +1,5 @@
 // Watch pages: home, libraries, a title's page, people and search.
-import { defer, $, $$, esc, icon, route, go, settings, fmtRuntime, plural, loading, errorBox, toast, desktop, emit, on, debounce, groups, gsuf, splitId } from './core.js';
+import { defer, $, $$, esc, icon, route, go, current, settings, fmtRuntime, plural, loading, errorBox, toast, desktop, emit, on, debounce, groups, gsuf, splitId } from './core.js';
 import { categoryTabs, groupedResults, kindOf, registerLibraries, typeBadge, validCategory } from './categories.js';
 import * as jf from './jellyfin.js';
 import * as player from './player.js';
@@ -89,7 +89,9 @@ export function card(it, { wide = false, badge = '', asShow = false, kindBadge =
   const href = asShow && it.SeriesId ? `#/item/${it.SeriesId}${gsuf(it)}` : season ? `#/item/${it.SeriesId}${gsuf(it)}/${it.Id}` : `#/item/${it.Id}${gsuf(it)}`;
   const playId = asShow && it.SeriesId ? it.SeriesId : it.Id;
   const unplayed = it.UserData?.UnplayedItemCount;
-  return `<a class="card" href="${href}" data-id="${it.Id}" data-g="${esc(it._g || groups.active().id)}">
+  const preview = document.body?.classList.contains('tv') && current().name === 'home'
+    ? ` data-tv-preview="${esc(it.Overview || '')}" data-tv-art="${esc(jf.img(it, 'Backdrop', 960) || pic || '')}"` : '';
+  return `<a class="card"${preview} href="${href}" data-id="${it.Id}" data-g="${esc(it._g || groups.active().id)}">
     <div class="art${wide ? ' wide' : ''}">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : `<div class="ph">${esc(title)}</div>`}
       ${badge ? `<span class="badge amber">${esc(badge)}</span>` : ''}
       ${it.UserData?.Played ? `<span class="check">${icon('check')}</span>` : unplayed ? `<span class="badge right pink">${unplayed}</span>` : ''}
@@ -115,14 +117,15 @@ export const shelf = (title, html, link = '', wide = false) => html ? `<section 
 
 // ── Home ────────────────────────────────────────────────────────────────
 route('home', () => defer(async (publish, alive) => {
+  const tvHome = document.body?.classList.contains('tv');
   const parts = new Map();
   const tasks = [];
   const stats = { resume: 0, next: 0, read: 0, ready: 0 };
   let resumeTop = null, shuffle = [];
-  const paint = () => publish(greeting(stats, resumeTop, shuffle), 0, true);
+  const paint = () => { if (!tvHome) publish(greeting(stats, resumeTop, shuffle), 0, true); };
   const add = (order, html) => { if (alive()) { parts.set(order, html); publish(html, order); paint(); } };
   // Placeholders where the banner and first rows will land, so the page doesn't jump as they arrive
-  if (jf.ready()) { publish('<div class="hero-skel skeleton"></div>', 1); publish(`<section class="row"><div class="row-head"><h3 class="skel-title skeleton"></h3></div>${loading(6, 'wide')}</section>`, 2); }
+  if (jf.ready()) { if (!tvHome) publish('<div class="hero-skel skeleton"></div>', 1); publish(`<section class="row"><div class="row-head"><h3 class="skel-title skeleton"></h3></div>${loading(6, 'wide')}</section>`, 2); }
   if (jf.ready()) {
     // Each server contributes as soon as it answers; no all-servers barrier.
     const stream = (fn, update) => {
@@ -204,7 +207,7 @@ route('home', () => defer(async (publish, alive) => {
         }
         for (const [key, x] of rows) add(rowOrders.get(key), shelf(`New in ${x.v.Name}`, newCards(merge(x.items)), `#/library/${x.v.Id}${gsuf(x.v)}`));
         const pool = [...latest.values()].flatMap((x) => x.items).filter((i) => i.BackdropImageTags?.length && i.Overview).slice(0, 6);
-        if (pool.length && !parts.has(1)) add(1, hero(pool));
+        if (!tvHome && pool.length && !parts.has(1)) add(1, hero(pool));
       }));
     }));
   }
