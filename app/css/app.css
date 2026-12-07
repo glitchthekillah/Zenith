@@ -1324,3 +1324,29 @@ body.tv .profile-tile.add .pic { background:var(--glass2); color:var(--text); }
 /* Menu rail: solid when open so the title area behind doesn't show through; the profile keeps its picture */
 body.tv #tabbar:focus-within { background:var(--panel) !important; box-shadow:2rem 0 4rem rgb(0 0 0 / .55); }
 body.tv #tabbar .nav-profile:focus-visible > :first-child { background:var(--bg); color:var(--text); }
+
+/* Zenith account card */
+.acc-card { padding:18px; display:grid; gap:4px; }
+.acc-head { display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+.acc-head > div { flex:1; min-width:0; display:grid; gap:3px; }
+.acc-head b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acc-head small { color:var(--mute); display:flex; align-items:center; gap:5px; }
+.acc-head small .i { width:14px; height:14px; color:var(--green, #4ade80); }
+.acc-badge { flex:none; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:18px; background:linear-gradient(135deg, var(--amber, #f5b041), #c0607a); color:#fff; }
+.acc-label { margin:14px 2px 8px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+.acc-tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.acc-tile { display:grid; justify-items:start; gap:4px; padding:16px; border-radius:14px; border:1px solid var(--line); background:var(--glass, rgb(255 255 255 / .04)); color:var(--text); text-align:left; cursor:pointer; font:inherit; transition:background .15s, border-color .15s; }
+.acc-tile .i { width:24px; height:24px; margin-bottom:6px; color:var(--amber, #f5b041); }
+.acc-tile small { color:var(--mute); }
+.acc-tile:hover, .acc-tile:focus-visible { background:var(--glass2); border-color:var(--line2, var(--line)); }
+.acc-rows { display:grid; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.acc-row { display:flex; align-items:center; gap:14px; padding:13px 16px; background:none; border:0; border-top:1px solid var(--line); color:var(--text); text-align:left; cursor:pointer; font:inherit; }
+.acc-row:first-child { border-top:0; }
+.acc-row > span { flex:1; display:grid; gap:2px; }
+.acc-row small { color:var(--mute); }
+.acc-row > .i:first-child { width:20px; height:20px; color:var(--mute); }
+.acc-row > .i:last-child { width:16px; height:16px; color:var(--mute); }
+.acc-row:hover, .acc-row:focus-visible { background:var(--glass2); }
+.acc-foot { display:flex; justify-content:flex-end; margin-top:12px; }
+body.phone .acc-tiles { grid-template-columns:1fr 1fr; }
+body.tv .acc-tile:focus-visible, body.tv .acc-row:focus-visible { background:var(--glass2) !important; color:var(--text) !important; box-shadow:0 0 0 3px var(--text) !important; translate:none !important; scale:1 !important; }

@@ -446,8 +446,16 @@ export function accountPanel() {
   const also = others.length ? `<small>Also signed in on this device: ${others.join(', ')}</small>` : '';
   if (!acc) return `<div class="set-group"><h3>Zenith account</h3><div class="set-card"><div class="set-row"><div><b>Use this profile on all your devices</b><small>Sign in and this profile, its picture, servers and settings show up on your phone, TV and computer. Server sign-ins are encrypted on your device first. Other profiles here aren't affected.</small>${also}</div></div>
     <div class="set-row" style="gap:8px;flex-wrap:wrap"><button class="btn gold" data-acc-open="in">Sign in</button><button class="btn" data-acc-open="up">Create account</button>${tv ? '<button class="btn" data-acc-open="tv">Sign in with your phone</button>' : ''}</div></div></div>`;
-  return `<div class="set-group"><h3>Zenith account</h3><div class="set-card"><div class="set-row"><div><b>${esc(acc.email)}</b><small>${acc.synced ? `Synced ${new Date(acc.synced).toLocaleString()}` : 'Syncing...'}</small>${also}</div><button class="btn small" data-acc-sync>${icon('refresh')} Sync now</button></div>
-    <div class="set-row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-acc-qr>${icon('phone')} Sign in a phone</button><button class="btn" data-acc-approve>${icon('tv')} Sign in a TV</button><button class="btn" data-acc-devices>Devices</button><button class="btn" data-acc-password>Change password</button><button class="btn" data-acc-recovery>New recovery code</button><button class="btn danger" data-acc-signout>Sign out</button></div></div></div>`;
+  const when = acc.synced ? new Date(acc.synced) : null;
+  const ago = when ? (Date.now() - when < 60_000 ? 'just now' : when.toDateString() === new Date().toDateString() ? 'at ' + when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : when.toLocaleDateString()) : '';
+  const row = (attr, ic, title, sub) => `<button class="acc-row" ${attr}>${icon(ic)}<span><b>${title}</b><small>${sub}</small></span>${icon('next')}</button>`;
+  return `<div class="set-group"><h3>Zenith account</h3><div class="set-card acc-card">
+    <div class="acc-head"><span class="acc-badge">${esc(acc.email.slice(0, 1).toUpperCase())}</span><div><b>${esc(acc.email)}</b><small>${when ? `${icon('check')} Synced ${ago}` : 'Syncing...'}</small>${also}</div><button class="btn small" data-acc-sync aria-label="Sync now">${icon('refresh')} Sync</button></div>
+    <p class="acc-label">Add a device</p>
+    <div class="acc-tiles"><button class="acc-tile" data-acc-qr>${icon('phone')}<b>Phone</b><small>Scan a QR code</small></button><button class="acc-tile" data-acc-approve>${icon('tv')}<b>TV</b><small>Enter the TV's code</small></button></div>
+    <p class="acc-label">Security</p>
+    <div class="acc-rows">${row('data-acc-devices', 'list', 'Signed-in devices', 'See and sign out devices')}${row('data-acc-password', 'lock', 'Password', 'Change your password')}${row('data-acc-recovery', 'download', 'Recovery code', 'Make a new one if you lost it')}</div>
+    <div class="acc-foot"><button class="btn danger small" data-acc-signout>${icon('logout')} Sign out</button></div></div></div>`;
 }
 document.addEventListener('click', async (e) => {
   // "Sign in with a Zenith account" in Add profile
