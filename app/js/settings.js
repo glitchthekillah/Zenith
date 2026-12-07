@@ -1,5 +1,5 @@
 // Settings, first-run setup, downloads and the update notice.
-import { $, $$, esc, icon, route, go, render, settings, save, toast, desktop, cleanUrl, modal, confirmBox, fmtBytes, on, emit, VERSION, groups } from './core.js';
+import { $, $$, esc, icon, route, go, render, settings, save, toast, desktop, cleanUrl, modal, confirmBox, fmtBytes, on, emit, VERSION, groups, http } from './core.js';
 import * as jf from './jellyfin.js';
 import * as kv from './kavita.js';
 import * as seerr from './seerr.js';
@@ -133,9 +133,41 @@ function srvCard(g) {
   return `<section class="srv-card" data-gid="${g.id}"><header><span class="srv-orb">${esc(name.slice(0, 1).toUpperCase())}</span>
     <div class="srv-title"><input class="srv-name" data-group-name="${g.id}" value="${esc(g.name || '')}" placeholder="${esc(on ? name : 'New server')}" maxlength="28" aria-label="Server name"><small>${on ? `${on} of ${SERVERS.length} connected` : 'Connect something to get started'}</small></div>
     ${groups.list().length > 1 ? `<button class="icon-btn" data-group-remove="${g.id}" title="Remove this server">${icon('x')}</button>` : ''}</header>
-    ${SERVERS.map(([k, label, desc]) => { const x = sv[k]; let host = ''; try { host = x ? new URL(x.url).host : ''; } catch {} return `<div class="srv-row ${x ? 'on' : ''}"><span class="srv-dot"></span><div><b>${esc(label)}</b><small>${x ? esc(`${x.name || 'Signed in'} on ${host}`) : esc(desc)}</small></div>${x ? `<button class="btn small" data-disconnect="${k}" data-gid="${g.id}">Sign out</button>` : `<button class="btn small gold" data-add="${k}" data-gid="${g.id}">Connect</button>`}</div>`; }).join('')}
+    ${SERVERS.map(([k, label, desc]) => { const x = sv[k]; let host = ''; try { host = x ? new URL(x.url).host : ''; } catch {} const hk = `${g.id}:${k}`, h = x && HEALTH.get(hk); return `<div class="srv-row ${x ? 'on' : ''}"><span class="srv-dot${h ? ' h-' + h.level : ''}" data-hdot="${hk}"></span><div><b>${esc(label)}</b><small>${x ? esc(`${x.name || 'Signed in'} on ${host}`) : esc(desc)}</small>${x ? `<small class="srv-health${h ? ' h-' + h.level : ''}" data-health="${hk}">${h ? esc(h.text) : 'Checking…'}</small>` : ''}</div>${x ? `<button class="btn small" data-disconnect="${k}" data-gid="${g.id}">Sign out</button>` : `<button class="btn small gold" data-add="${k}" data-gid="${g.id}">Connect</button>`}</div>`; }).join('')}
     ${sv.ask && sv.seerr ? '<small class="hint">Both request servers are connected: the request site is used, since it covers books and manga too.</small>' : ''}</section>`;
 }
+// ── Server health: each connected service is asked a cheap question every 30 seconds while settings are open ──
+const HEALTH = new Map();
+const PROBE = { jellyfin: '/System/Info/Public', kavita: '/api/health', seerr: '/api/v1/status', ask: '' };
+async function probe(k, x) {
+  let host = ''; try { host = new URL(x.url).host; } catch {}
+  const t0 = performance.now(), wait = (ms) => new Promise((r) => setTimeout(() => r({ timeout: true }), ms));
+  const r = await Promise.race([http(x.url.replace(/\/$/, '') + PROBE[k], { raw: true }).catch((e) => ({ error: e })), wait(8000)]);
+  const ms = Math.round(performance.now() - t0);
+  if (r.timeout) return { level: 'down', text: `Not responding · no answer from ${host} in 8 s` };
+  if (r.error || !r.status) return { level: 'down', text: `Not responding · couldn't reach ${host}` };
+  if (r.status >= 500) return { level: 'down', text: `Having problems · ${host} answered with error ${r.status}` };
+  if (k !== 'ask' && r.status >= 400) return { level: 'down', text: `Not working · ${host} answered ${r.status}` };
+  // Up, but is the sign-in still good?
+  if (k === 'jellyfin' && x.token) {
+    const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { 'X-Emby-Token': x.token } }).catch(() => null), wait(8000)]);
+    if (me?.status === 401) return { level: 'slow', text: 'Sign-in expired · sign out and in again' };
+  }
+  return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
+}
+let probing = false;
+async function checkHealth() {
+  if (probing || !document.querySelector('[data-health]')) return; probing = true;
+  try {
+    await Promise.all(groups.list().flatMap((g) => Object.entries(g.servers || {}).filter(([k, x]) => x?.url && k in PROBE).map(async ([k, x]) => {
+      const key = `${g.id}:${k}`, h = await probe(k, x); HEALTH.set(key, h);
+      document.querySelectorAll(`[data-health="${key}"]`).forEach((el) => { el.className = `srv-health h-${h.level}`; el.textContent = h.text; });
+      document.querySelectorAll(`[data-hdot="${key}"]`).forEach((el) => { el.className = `srv-dot h-${h.level}`; el.title = h.text; });
+    })));
+  } finally { probing = false; }
+}
+setInterval(() => { if (!document.hidden) checkHealth(); }, 30000);
+new MutationObserver(() => { const el = document.querySelector('[data-health]'); if (el && !el.dataset.asked) { document.querySelectorAll('[data-health]').forEach((x) => (x.dataset.asked = 1)); checkHealth(); } }).observe(document.body, { childList: true, subtree: true });
 const connected = (k) => !!(k === 'jellyfin' ? jf.ready() : k === 'kavita' ? kv.ready() : k === 'seerr' ? seerr.ready() : settings.servers.ask?.name);
 
 route('welcome', async () => {

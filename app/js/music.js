@@ -1,0 +1,325 @@
+// Music from Jellyfin: albums, artists, songs and playlists, played with no gap between songs.
+// Songs are fetched whole and decoded, then each one is scheduled to start on the exact sample the last one ends,
+// which is the only way a browser can play a live album or a DJ mix without a click or a pause between tracks.
+import { $, $$, esc, icon, route, settings, save, toast, modal, confirmBox, fmtTime, plural, loading, http } from './core.js';
+import * as jf from './jellyfin.js';
+import { needServer } from './watch.js';
+import { account } from './account.js';
+
+const CAT = 'https://catalogued.glitchthekillah.com/api';
+const AUDIO = 'Audio', FIELDS = 'PrimaryImageAspectRatio,MediaSources,ParentId,AlbumArtist,Artists,ArtistItems,AlbumId,AlbumPrimaryImageTag,RunTimeTicks,IndexNumber,ParentIndexNumber,ProductionYear,UserData';
+settings.music = Object.assign({ volume: 0.9, shuffle: false, repeat: 'off' }, settings.music || {});
+
+// ── Jellyfin queries ───────────────────────────────────────────────────
+const U = () => `/Users/${jf.userId()}`;
+const q = (params) => jf.music(`${U()}/Items?${new URLSearchParams({ Recursive: 'true', Fields: FIELDS, ImageTypeLimit: '1', EnableImageTypes: 'Primary', ...params })}`);
+const albums = (o = {}) => q({ IncludeItemTypes: 'MusicAlbum', SortBy: 'SortName', SortOrder: 'Ascending', Limit: '60', ...o });
+const tracksOf = (albumId) => q({ ParentId: albumId, IncludeItemTypes: AUDIO, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: '500' }).then((r) => r.Items || []);
+const artists = (o = {}) => jf.music(`/Artists/AlbumArtists?${new URLSearchParams({ UserId: jf.userId(), Fields: 'PrimaryImageAspectRatio', SortBy: 'SortName', Limit: '60', ImageTypeLimit: '1', ...o })}`);
+const playlists = () => q({ IncludeItemTypes: 'Playlist', SortBy: 'SortName', MediaTypes: AUDIO }).then((r) => (r.Items || []).filter((p) => p.MediaType === AUDIO || !p.MediaType));
+const playlistItems = (id) => jf.music(`/Playlists/${id}/Items?${new URLSearchParams({ UserId: jf.userId(), Fields: FIELDS })}`).then((r) => r.Items || []);
+
+const artOf = (it, w = 300) => jf.img(it, 'Primary', w) || (it.AlbumId && it.AlbumPrimaryImageTag ? jf.img({ ...it, ImageTags: {}, SeriesPrimaryImageTag: null }, 'Primary', w) : '');
+const by = (t) => t.AlbumArtist || (t.Artists || []).join(', ') || '';
+const secs = (t) => (t.RunTimeTicks || 0) / 1e7;
+const square = (it, sub, href) => `<a class="card" href="${href}"><div class="art square">${artOf(it) ? `<img loading="lazy" src="${esc(artOf(it))}" alt="">` : `<span class="ph">${icon('music')}</span>`}</div><div class="meta"><b>${esc(it.Name)}</b><small>${esc(sub || '')}</small></div></a>`;
+const albumCard = (a) => square(a, [a.AlbumArtist, a.ProductionYear].filter(Boolean).join(' · '), `#/album/${a.Id}`);
+const artistCard = (a) => square(a, a.AlbumCount ? plural(a.AlbumCount, 'album') : 'Artist', `#/artist/${a.Id}`);
+const listCard = (p) => square(p, p.ChildCount ? plural(p.ChildCount, 'song') : 'Playlist', `#/playlist/${p.Id}`);
+// Songs are kept by id between pages, so any row can be played from its list
+const known = new Map();
+const keep = (list) => { list.forEach((t) => known.set(t.Id, t)); return list; };
+function trackRows(list, { album = false, playlist = '' } = {}) {
+  keep(list);
+  const ids = list.map((t) => t.Id).join(',');
+  return `<div class="trk-list" data-ids="${ids}">${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
+    <span class="trk-n">${album ? t.IndexNumber || i + 1 : `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">`}</span>
+    <span class="trk-t"><b>${esc(t.Name)}</b><small>${esc(album ? (t.Artists || []).filter((a) => a !== t.AlbumArtist).join(', ') : [by(t), t.Album].filter(Boolean).join(' · '))}</small></span>
+    <span class="trk-d">${fmtTime(secs(t))}</span>
+    <button class="icon-btn small" data-trk-menu="${t.Id}"${playlist ? ` data-entry="${esc(t.PlaylistItemId || '')}" data-pl="${playlist}"` : ''} aria-label="More">${icon('list')}</button></div>`).join('')}</div>`;
+}
+const head = (kicker, title, sub = '') => `<div class="page-head"><div><span class="kicker">${kicker}</span><h1>${esc(title)}</h1>${sub}</div></div>`;
+const chips = (on) => `<div class="chips">${[['', 'Home'], ['albums', 'Albums'], ['artists', 'Artists'], ['songs', 'Songs'], ['playlists', 'Playlists']].map(([k, l]) => `<a class="chip ${k === on ? 'on' : ''}" href="#/music${k ? '/' + k : ''}" style="text-decoration:none">${l}</a>`).join('')}</div>`;
+const shelf = (title, html, link) => html ? `<section class="row"><div class="row-head"><h3>${title}</h3>${link ? `<a href="${link}">See all</a>` : ''}</div><div class="mus-shelf">${html}</div></section>` : '';
+
+// ── Pages ──────────────────────────────────────────────────────────────
+route('music', async (tab = '') => {
+  if (!jf.ready()) return needServer('Jellyfin');
+  if (!tab) {
+    const [recent, added, lists, played] = await Promise.all([
+      q({ IncludeItemTypes: AUDIO, SortBy: 'DatePlayed', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' }).then((r) => r.Items || []).catch(() => []),
+      albums({ SortBy: 'DateCreated', SortOrder: 'Descending', Limit: '18' }).then((r) => r.Items || []).catch(() => []),
+      playlists().catch(() => []),
+      q({ IncludeItemTypes: AUDIO, SortBy: 'PlayCount', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' }).then((r) => r.Items || []).catch(() => [])]);
+    const empty = !recent.length && !added.length && !lists.length;
+    return `${head('Music', 'Your music', '<div class="acts" style="margin-top:12px"><button class="btn gold" data-mus-shuffle-all>' + icon('shuffle') + ' Shuffle everything</button><button class="btn" data-mus-newpl>' + icon('plus') + ' New playlist</button></div>')}${chips('')}
+      ${empty ? '<div class="empty"><h2>No music yet</h2><p>Add a Music library to your Jellyfin server and your albums show up here.</p></div>' : ''}
+      ${recent.length ? `<section class="row"><div class="row-head"><h3>Played lately</h3></div>${trackRows(recent)}</section>` : ''}
+      ${shelf('New albums', added.map(albumCard).join(''), '#/music/albums')}
+      ${shelf('Playlists', lists.map(listCard).join(''), '#/music/playlists')}
+      ${played.length ? `<section class="row"><div class="row-head"><h3>Most played</h3></div>${trackRows(played)}</section>` : ''}`;
+  }
+  const kind = { albums: 'MusicAlbum', artists: 'Artist', songs: AUDIO, playlists: 'Playlist' }[tab]; if (!kind) return '';
+  setTimeout(() => fill(tab, 0), 0);
+  return `${head('Music', { albums: 'Albums', artists: 'Artists', songs: 'Songs', playlists: 'Playlists' }[tab])}${chips(tab)}
+    <div class="mus-tools"><div class="field">${icon('search')}<input id="mus-q" placeholder="Filter ${tab}" autocomplete="off"></div>${tab === 'playlists' ? `<button class="btn" data-mus-newpl>${icon('plus')} New playlist</button>` : ''}${tab === 'songs' ? `<button class="btn gold" data-mus-shuffle-all>${icon('shuffle')} Shuffle all</button>` : ''}</div>
+    <div id="mus-list" data-tab="${tab}">${loading(18, 'poster')}</div><div class="acts" style="justify-content:center;margin-top:20px"><button class="btn" id="mus-more" hidden>Load more</button></div>`;
+});
+async function fill(tab, start, term = $('#mus-q')?.value.trim() || '') {
+  const box = $('#mus-list'); if (!box) return;
+  const N = tab === 'songs' ? 200 : 60, o = { StartIndex: String(start), Limit: String(N), ...(term ? { SearchTerm: term } : {}) };
+  try {
+    const r = tab === 'albums' ? await albums(o) : tab === 'artists' ? await artists(o) : tab === 'songs' ? await q({ IncludeItemTypes: AUDIO, SortBy: 'SortName', ...o }) : { Items: (await playlists()).filter((p) => !term || p.Name.toLowerCase().includes(term.toLowerCase())) };
+    const list = r.Items || [];
+    const html = tab === 'songs' ? trackRows(list) : `<div class="grid">${list.map(tab === 'albums' ? albumCard : tab === 'artists' ? artistCard : listCard).join('')}</div>`;
+    if (!start) box.innerHTML = list.length ? html : `<div class="empty"><h2>${term ? 'Nothing matches' : 'Nothing here yet'}</h2></div>`; else box.insertAdjacentHTML('beforeend', html);
+    const more = $('#mus-more'); if (more) { more.hidden = list.length < N || tab === 'playlists'; more.onclick = () => fill(tab, start + N, term); }
+  } catch (e) { box.innerHTML = `<div class="empty"><h2>Couldn't load your music</h2><p>${esc(e.message)}</p></div>`; }
+}
+let qt; document.addEventListener('input', (e) => { if (e.target.id !== 'mus-q') return; clearTimeout(qt); qt = setTimeout(() => fill($('#mus-list')?.dataset.tab, 0), 300); });
+
+route('album', async (id) => {
+  if (!jf.ready()) return needServer('Jellyfin');
+  const [a, list] = await Promise.all([jf.item(id), tracksOf(id)]);
+  const total = list.reduce((s, t) => s + secs(t), 0), discs = new Set(list.map((t) => t.ParentIndexNumber || 1)).size;
+  const rows = discs > 1 ? [...new Set(list.map((t) => t.ParentIndexNumber || 1))].map((d) => `<h3 class="disc">Disc ${d}</h3>${trackRows(list.filter((t) => (t.ParentIndexNumber || 1) === d), { album: true })}`).join('') : trackRows(list, { album: true });
+  return `<div class="mus-hero">${artOf(a, 600) ? `<img class="mus-cover" src="${esc(artOf(a, 600))}" alt="">` : `<div class="mus-cover ph">${icon('music')}</div>`}<div><span class="kicker">Album</span><h1>${esc(a.Name)}</h1>
+    <p>${(a.AlbumArtists || []).map((x) => `<a href="#/artist/${x.Id}">${esc(x.Name)}</a>`).join(', ') || esc(a.AlbumArtist || '')}${a.ProductionYear ? ` · ${a.ProductionYear}` : ''} · ${plural(list.length, 'song')} · ${fmtTime(total)}</p>
+    <div class="acts"><button class="btn gold" data-play-list="${list.map((t) => t.Id).join(',')}">${icon('play')} Play</button><button class="btn" data-play-list="${list.map((t) => t.Id).join(',')}" data-shuf>${icon('shuffle')} Shuffle</button><button class="btn" data-add-pl="${list.map((t) => t.Id).join(',')}">${icon('plus')} Add to playlist</button></div></div></div>${rows}`;
+});
+route('artist', async (id) => {
+  if (!jf.ready()) return needServer('Jellyfin');
+  const [a, al, top] = await Promise.all([jf.item(id), albums({ AlbumArtistIds: id, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending', Limit: '200' }).then((r) => r.Items || []),
+    q({ ArtistIds: id, IncludeItemTypes: AUDIO, SortBy: 'PlayCount,SortName', SortOrder: 'Descending', Limit: '10' }).then((r) => r.Items || [])]);
+  return `<div class="mus-hero">${artOf(a, 600) ? `<img class="mus-cover round" src="${esc(artOf(a, 600))}" alt="">` : `<div class="mus-cover round ph">${icon('mic')}</div>`}<div><span class="kicker">Artist</span><h1>${esc(a.Name)}</h1><p>${plural(al.length, 'album')}</p>
+    <div class="acts"><button class="btn gold" data-play-artist="${id}">${icon('play')} Play all</button><button class="btn" data-play-artist="${id}" data-shuf>${icon('shuffle')} Shuffle</button></div></div></div>
+    ${top.length ? `<section class="row"><div class="row-head"><h3>Top songs</h3></div>${trackRows(top)}</section>` : ''}
+    <section class="row"><div class="row-head"><h3>Albums</h3></div><div class="grid">${al.map(albumCard).join('')}</div></section>`;
+});
+route('playlist', async (id) => {
+  if (!jf.ready()) return needServer('Jellyfin');
+  const [p, list] = await Promise.all([jf.item(id), playlistItems(id)]);
+  const ids = list.map((t) => t.Id).join(','), total = list.reduce((s, t) => s + secs(t), 0);
+  return `<div class="mus-hero">${artOf(p, 600) ? `<img class="mus-cover" src="${esc(artOf(p, 600))}" alt="">` : `<div class="mus-cover ph">${icon('list')}</div>`}<div><span class="kicker">Playlist</span><h1>${esc(p.Name)}</h1><p>${plural(list.length, 'song')} · ${fmtTime(total)}</p>
+    <div class="acts">${list.length ? `<button class="btn gold" data-play-list="${ids}">${icon('play')} Play</button><button class="btn" data-play-list="${ids}" data-shuf>${icon('shuffle')} Shuffle</button>` : ''}<button class="btn danger" data-pl-delete="${id}">${icon('x')} Delete playlist</button></div></div></div>
+    ${list.length ? trackRows(list, { playlist: id }) : '<div class="empty"><h2>This playlist is empty</h2><p>Add songs from any album with the menu next to a song.</p></div>'}`;
+});
+
+// ── Gapless player ─────────────────────────────────────────────────────
+// Two sources at most: the song playing and the next one, already scheduled to start the moment the first ends.
+const player = {
+  ctx: null, gain: null, queue: [], order: [], pos: -1, now: null, playing: false,
+  cur: null, next: null, // { i, t, buf, src, at (context time the song's 0:00 lands on), off }
+  bufs: new Map(),
+};
+const ctx = () => {
+  if (!player.ctx) { player.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); player.gain = player.ctx.createGain(); player.gain.gain.value = settings.music.volume; player.gain.connect(player.ctx.destination); }
+  return player.ctx;
+};
+// The original file first; if it can't be decoded (or fetched), a transcode
+function load(t) {
+  if (player.bufs.has(t.Id)) return player.bufs.get(t.Id);
+  const get = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`The server answered ${r.status}.`); return r.arrayBuffer(); }).then((b) => ctx().decodeAudioData(b));
+  const p = get(jf.audioFile(t.Id)).catch(() => get(jf.audioTranscode(t.Id)));
+  p.catch(() => player.bufs.delete(t.Id));
+  player.bufs.set(t.Id, p);
+  // Only the songs around the current one stay in memory
+  const keepIds = new Set([player.now?.Id, t.Id, track(player.pos + 1)?.Id, track(player.pos - 1)?.Id]);
+  for (const k of player.bufs.keys()) if (!keepIds.has(k)) player.bufs.delete(k);
+  return p;
+}
+const track = (p) => { if (!player.order.length) return null; if (p >= player.order.length) { if (settings.music.repeat !== 'all') return null; p %= player.order.length; } return p < 0 ? null : player.queue[player.order[p]]; };
+const nextPos = () => (settings.music.repeat === 'one' ? player.pos : player.pos + 1 < player.order.length ? player.pos + 1 : settings.music.repeat === 'all' ? 0 : -1);
+function stopSources() { for (const s of [player.cur, player.next]) { try { s?.src && (s.src.onended = null, s.src.stop()); } catch {} } player.cur = player.next = null; }
+function startSource(buf, when, off) { const src = ctx().createBufferSource(); src.buffer = buf; src.connect(player.gain); src.start(when, off); return src; }
+
+let token = 0;
+async function playAt(p, off = 0) {
+  const t = track(p); if (!t) return stop();
+  const my = ++token; stopSources();
+  player.pos = p % player.order.length; player.now = t; player.playing = true; scrobble.start(t); paint(true);
+  let buf; try { buf = await load(t); } catch (e) { if (my !== token) return; toast(`Couldn't play ${t.Name}: ${e.message}`, 'err'); return skip(1); }
+  if (my !== token) return;
+  if (ctx().state === 'suspended') await ctx().resume();
+  const at = ctx().currentTime + 0.05;
+  player.cur = { t, buf, src: startSource(buf, at, off), at: at - off };
+  player.cur.src.onended = () => { if (my === token && !player.next) ended(); };
+  paint(); queueNext(my);
+}
+// Schedule the next song to begin exactly where this one stops
+async function queueNext(my) {
+  const np = nextPos(); if (np < 0) return;
+  const t = track(np); if (!t) return;
+  let buf; try { buf = await load(t); } catch { return; }
+  if (my !== token || !player.cur) return;
+  const when = player.cur.at + player.cur.buf.duration;
+  if (when < ctx().currentTime + 0.02) return; // too late to join cleanly; ended() picks it up
+  const src = startSource(buf, when, 0);
+  player.next = { t, buf, src, at: when, p: np };
+  player.cur.src.onended = () => { if (my !== token) return; advance(); };
+}
+function advance() {
+  const n = player.next; if (!n) return ended();
+  scrobble.done(player.cur.t, player.cur.buf.duration);
+  player.cur = n; player.next = null; player.pos = n.p; player.now = n.t; scrobble.start(n.t);
+  const my = token; player.cur.src.onended = () => { if (my === token && !player.next) ended(); };
+  paint(true); queueNext(my);
+}
+function ended() { if (player.cur) scrobble.done(player.cur.t, player.cur.buf.duration); const np = nextPos(); if (np < 0) { player.playing = false; player.cur = null; paint(); return; } playAt(np); }
+const position = () => (player.cur ? Math.max(0, Math.min(player.cur.buf.duration, ctx().currentTime - player.cur.at)) : 0);
+function toggle() {
+  if (!player.now) return;
+  if (!player.cur) return playAt(player.pos);
+  if (player.playing) { ctx().suspend(); player.playing = false; } else { ctx().resume(); player.playing = true; }
+  paint();
+}
+function seek(s) { if (player.cur) playAt(player.pos, Math.max(0, Math.min(s, player.cur.buf.duration - 0.2))); }
+function skip(d) { if (d < 0 && position() > 3) return seek(0); const p = player.pos + d; if (p < 0) return seek(0); if (p >= player.order.length && settings.music.repeat !== 'all') return stop(); playAt(p % player.order.length); }
+function stop() { token++; stopSources(); player.playing = false; paint(); }
+function setQueue(list, start = 0, shuffle = settings.music.shuffle) {
+  list = list.filter(Boolean); if (!list.length) return;
+  player.queue = list; player.order = list.map((_, i) => i);
+  if (shuffle) { const first = player.order.splice(start, 1)[0]; for (let i = player.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [player.order[i], player.order[j]] = [player.order[j], player.order[i]]; } player.order.unshift(first); start = 0; }
+  playAt(start);
+}
+function addNext(list, now = false) {
+  if (!player.queue.length) return setQueue(list, 0, false);
+  const base = player.queue.length; player.queue.push(...list);
+  player.order.splice(player.pos + 1, 0, ...list.map((_, i) => base + i));
+  if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; queueNext(token); }
+  toast(now ? 'Playing next' : `Added ${plural(list.length, 'song')} to the queue`, 'ok');
+}
+function setShuffle(onoff) {
+  settings.music.shuffle = onoff; save();
+  if (!player.queue.length) return paint();
+  const cur = player.order[player.pos], rest = player.queue.map((_, i) => i).filter((i) => i !== cur);
+  if (onoff) for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  player.order = onoff ? [cur, ...rest] : player.queue.map((_, i) => i); player.pos = player.order.indexOf(cur);
+  if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; queueNext(token); }
+  paint();
+}
+
+// ── Plays: Jellyfin's own play count, and Catalogued (your listening history) ──
+// A play counts at half the song or 4 minutes, and never under 30 seconds, like the Zenith tracker.
+const scrobble = {
+  t: null, since: 0,
+  start(t) { this.t = t; this.since = Date.now(); jf.music('/Sessions/Playing', { method: 'POST', body: { ItemId: t.Id, CanSeek: true, PlayMethod: 'DirectPlay' } }).catch(() => {}); if (account.signedIn) http(CAT + '/nowplaying', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { track: t.Name, artist: by(t), album: t.Album || '', src: 'zenith' } }).catch(() => {}); },
+  done(t, dur) {
+    const heard = (Date.now() - this.since) / 1000; if (this.t?.Id !== t.Id) return;
+    jf.music('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: t.Id, PositionTicks: Math.round(dur * 1e7) } }).catch(() => {});
+    if (heard >= 30 && (heard >= dur / 2 || heard >= 240)) {
+      jf.music(`${U()}/PlayedItems/${t.Id}`, { method: 'POST' }).catch(() => {});
+      if (account.signedIn) http(CAT + '/plays', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { plays: [{ ts: Math.floor(this.since / 1000), track: t.Name, artist: by(t), album: t.Album || '', ms: Math.round(Math.max(30, heard) * 1000), src: 'zenith' }] } }).catch(() => {});
+    }
+    this.t = null;
+  },
+};
+
+// ── The player bar ─────────────────────────────────────────────────────
+function bar() {
+  let b = $('#mus-bar'); if (b) return b;
+  b = document.createElement('div'); b.id = 'mus-bar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Music player');
+  b.innerHTML = `<div class="mb-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div>
+    <div class="mb-in"><a class="mb-now" data-mb-album><img alt=""><span><b></b><small></small></span></a>
+    <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
+      <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
+    <div class="mb-side"><span class="mb-time"></span><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
+  document.body.appendChild(b); return b;
+}
+let seeking = false;
+function paint(meta = false) {
+  const t = player.now, b = bar();
+  b.hidden = !t; document.body.classList.toggle('has-music', !!t); if (!t) return;
+  if (meta) {
+    const art = artOf(t, 200); b.querySelector('.mb-now img').src = art || ''; b.querySelector('.mb-now img').hidden = !art;
+    b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t);
+    b.querySelector('[data-mb-album]').href = t.AlbumId ? `#/album/${t.AlbumId}` : '#/music';
+    $$('.trk').forEach((r) => r.classList.toggle('on', r.dataset.tid === t.Id));
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.Name, artist: by(t), album: t.Album || '', artwork: art ? [{ src: artOf(t, 512), sizes: '512x512' }] : [] });
+  }
+  b.querySelector('.mb-play').innerHTML = icon(player.playing ? 'pause' : 'play');
+  b.querySelector('[data-mb="shuffle"]').classList.toggle('on', settings.music.shuffle);
+  const rp = b.querySelector('[data-mb="repeat"]'); rp.classList.toggle('on', settings.music.repeat !== 'off'); rp.querySelector('em').textContent = settings.music.repeat === 'one' ? '1' : '';
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
+  tick();
+}
+function tick() {
+  const b = $('#mus-bar'); if (!b || b.hidden) return;
+  const d = player.cur?.buf.duration || secs(player.now || {}), p = position();
+  b.querySelector('.mb-time').textContent = player.cur ? `${fmtTime(p)} / ${fmtTime(d)}` : player.playing ? 'Loading…' : `0:00 / ${fmtTime(d)}`;
+  if (!seeking) { b.querySelector('[data-mb-seek]').value = d ? Math.round((p / d) * 1000) : 0; b.querySelector('.mb-seek i').style.width = `${d ? (p / d) * 100 : 0}%`; }
+}
+setInterval(() => player.playing && tick(), 500);
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler('play', () => !player.playing && toggle()); ms.setActionHandler('pause', () => player.playing && toggle());
+  ms.setActionHandler('previoustrack', () => skip(-1)); ms.setActionHandler('nexttrack', () => skip(1));
+  try { ms.setActionHandler('seekto', (e) => seek(e.seekTime)); } catch {}
+}
+function queueDialog() {
+  const rows = player.order.map((qi, p) => { const t = player.queue[qi]; return `<div class="trk${p === player.pos ? ' on' : ''}" data-qpos="${p}" tabindex="0"><span class="trk-n">${p === player.pos ? icon('play') : p + 1}</span><span class="trk-t"><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span><span class="trk-d">${fmtTime(secs(t))}</span>${p > player.pos ? `<button class="icon-btn small" data-qdel="${p}" aria-label="Remove">${icon('x')}</button>` : '<span></span>'}</div>`; }).join('');
+  const d = modal(`<h2>Queue</h2><div class="trk-list q">${rows}</div>`, { wide: true });
+  d.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-qdel]'); if (del) { player.order.splice(+del.dataset.qdel, 1); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; queueNext(token); } d.close(); queueDialog(); return; }
+    const r = e.target.closest('[data-qpos]'); if (r) { playAt(+r.dataset.qpos); d.close(); }
+  });
+}
+
+// ── Playlists (kept on your Jellyfin server, so they show up in every app) ──
+async function pickPlaylist(ids) {
+  const lists = await playlists().catch(() => []);
+  const d = modal(`<h2>Add to playlist</h2><div class="pl-pick">${lists.map((p) => `<button class="acc-row" data-pick="${p.Id}">${icon('list')}<span><b>${esc(p.Name)}</b><small>${p.ChildCount ? plural(p.ChildCount, 'song') : ''}</small></span></button>`).join('')}<button class="acc-row" data-pick="new">${icon('plus')}<span><b>New playlist</b></span></button></div>`);
+  d.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pick]'); if (!b) return; d.close();
+    if (b.dataset.pick === 'new') return newPlaylist(ids);
+    try { await jf.music(`/Playlists/${b.dataset.pick}/Items?Ids=${ids}&UserId=${jf.userId()}`, { method: 'POST' }); toast('Added to the playlist', 'ok'); } catch (x) { toast(x.message, 'err'); }
+  });
+}
+function newPlaylist(ids = '') {
+  const d = modal(`<h2>New playlist</h2><form style="display:grid;gap:12px"><label class="lab">Name<div class="field">${icon('list')}<input name="n" required maxlength="80" autocomplete="off"></div></label><button class="btn gold">Make it</button></form>`);
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const name = e.target.n.value.trim(); if (!name) return;
+    try { const r = await jf.music('/Playlists', { method: 'POST', body: { Name: name, Ids: ids ? ids.split(',') : [], UserId: jf.userId(), MediaType: AUDIO } }); d.close(); toast(ids ? 'Playlist made with your songs' : 'Playlist made', 'ok'); if (r?.Id) location.hash = `#/playlist/${r.Id}`; } catch (x) { toast(x.message, 'err'); }
+  };
+  setTimeout(() => d.querySelector('input')?.focus(), 30);
+}
+function trackMenu(btn) {
+  const id = btn.dataset.trkMenu, t = known.get(id); if (!t) return;
+  const d = modal(`<h2>${esc(t.Name)}</h2><p class="hint">${esc(by(t))}</p><div class="pl-pick">
+    <button class="acc-row" data-m="next">${icon('nextep')}<span><b>Play next</b></span></button><button class="acc-row" data-m="queue">${icon('list')}<span><b>Add to queue</b></span></button>
+    <button class="acc-row" data-m="pl">${icon('plus')}<span><b>Add to playlist</b></span></button>${t.AlbumId ? `<a class="acc-row" href="#/album/${t.AlbumId}" data-m="go">${icon('music')}<span><b>Go to album</b></span></a>` : ''}
+    ${t.ArtistItems?.[0] ? `<a class="acc-row" href="#/artist/${t.ArtistItems[0].Id}" data-m="go">${icon('mic')}<span><b>Go to artist</b></span></a>` : ''}
+    ${btn.dataset.pl ? `<button class="acc-row" data-m="rm">${icon('x')}<span><b>Remove from this playlist</b></span></button>` : ''}</div>`);
+  d.addEventListener('click', async (e) => {
+    const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; d.close();
+    if (m === 'next') addNext([t], true); else if (m === 'queue') { player.queue.length ? (player.queue.push(t), player.order.push(player.queue.length - 1), toast('Added to the queue', 'ok')) : setQueue([t]); }
+    else if (m === 'pl') pickPlaylist(id);
+    else if (m === 'rm') { try { await jf.music(`/Playlists/${btn.dataset.pl}/Items?EntryIds=${btn.dataset.entry}`, { method: 'DELETE' }); toast('Removed', 'ok'); location.hash = `#/playlist/${btn.dataset.pl}`; window.dispatchEvent(new HashChangeEvent('hashchange')); } catch (x) { toast(x.message, 'err'); } }
+  });
+}
+
+// ── Clicks ─────────────────────────────────────────────────────────────
+document.addEventListener('click', async (e) => {
+  const mb = e.target.closest('[data-mb]');
+  if (mb) { const a = mb.dataset.mb; if (a === 'play') toggle(); else if (a === 'prev') skip(-1); else if (a === 'next') skip(1); else if (a === 'shuffle') setShuffle(!settings.music.shuffle); else if (a === 'repeat') { settings.music.repeat = { off: 'all', all: 'one', one: 'off' }[settings.music.repeat]; save(); paint(); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; } queueNext(token); } else if (a === 'queue') queueDialog(); else if (a === 'close') { stop(); player.now = null; player.queue = []; player.order = []; paint(); } return; }
+  const menu = e.target.closest('[data-trk-menu]'); if (menu) { trackMenu(menu); return; }
+  const row = e.target.closest('.trk[data-tid]'); if (row && !row.closest('dialog')) { const ids = row.closest('[data-ids]').dataset.ids.split(','); setQueue(ids.map((x) => known.get(x)), +row.dataset.i, false); return; }
+  const pl = e.target.closest('[data-play-list]'); if (pl) { const ids = pl.dataset.playList.split(','), all = ids.map((x) => known.get(x)); setQueue(all, 0, 'shuf' in pl.dataset); return; }
+  const ar = e.target.closest('[data-play-artist]'); if (ar) { const r = await q({ ArtistIds: ar.dataset.playArtist, IncludeItemTypes: AUDIO, SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: '1000' }); setQueue(keep(r.Items || []), 0, 'shuf' in ar.dataset); return; }
+  if (e.target.closest('[data-mus-shuffle-all]')) { const r = await q({ IncludeItemTypes: AUDIO, SortBy: 'Random', Limit: '500' }); setQueue(keep(r.Items || []), 0, true); return; }
+  if (e.target.closest('[data-mus-newpl]')) return newPlaylist();
+  const add = e.target.closest('[data-add-pl]'); if (add) return pickPlaylist(add.dataset.addPl);
+  const del = e.target.closest('[data-pl-delete]'); if (del && await confirmBox('Delete this playlist? The songs stay in your library.', 'Delete')) { try { await jf.music(`/Items/${del.dataset.plDelete}`, { method: 'DELETE' }); toast('Playlist deleted', 'ok'); location.hash = '#/music/playlists'; } catch (x) { toast(x.message, 'err'); } }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.trk[data-tid],.trk[data-qpos]')) e.target.click(); });
+document.addEventListener('input', (e) => {
+  if (e.target.matches('[data-mb-seek]')) { seeking = true; const d = player.cur?.buf.duration || 0; $('#mus-bar .mb-time').textContent = `${fmtTime((e.target.value / 1000) * d)} / ${fmtTime(d)}`; $('#mus-bar .mb-seek i').style.width = `${e.target.value / 10}%`; }
+  if (e.target.matches('.mb-vol')) { settings.music.volume = e.target.value / 100; if (player.gain) player.gain.gain.value = settings.music.volume; }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-mb-seek]')) { seeking = false; seek((e.target.value / 1000) * (player.cur?.buf.duration || 0)); }
+  if (e.target.matches('.mb-vol')) save();
+});
+// Video takes over the speakers: music pauses when a film or episode starts
+window.zenithMusicPause = () => { if (player.playing) toggle(); };
+export const musicPlayer = { toggle, get playing() { return player.playing; } };

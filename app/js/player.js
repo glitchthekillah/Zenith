@@ -43,6 +43,7 @@ export const isOpen = () => !!S;
 
 // Open an item. queue: episodes that follow (for next episode and the episode list)
 export async function play(item, { start, queue = [] } = {}) {
+  window.zenithMusicPause?.();
   if (S) await close(true, { switchingItem: true });
   // Play from the server the item lives on, and keep talking to that one
   if (item?._g) groups.use(item._g);

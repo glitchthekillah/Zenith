@@ -33,7 +33,7 @@ keep();
 const accounts = () => Object.values(db.accounts).filter((a) => a?.token);
 const accountOf = (profileId) => { const a = db.accounts[profiles.owner(profileId)]; return a?.token ? a : null; };
 const current = () => accountOf(profiles.active());
-export const account = { get signedIn() { return !!current()?.token; }, get email() { return current()?.email || ''; } };
+export const account = { get signedIn() { return !!current()?.token; }, get email() { return current()?.email || ''; }, get token() { return current()?.token || ''; } };
 
 const call = (acc, path, { method = 'GET', body } = {}) =>
   http(API + path, { method, body, headers: acc?.token ? { Authorization: 'Bearer ' + acc.token } : {} });
@@ -514,7 +514,7 @@ export function accountPanel() {
     <p class="acc-label">Add a device</p>
     <div class="acc-tiles"><button class="acc-tile" data-acc-qr>${icon('phone')}<b>Phone</b><small>Scan a QR code</small></button><button class="acc-tile" data-acc-approve>${icon('tv')}<b>TV</b><small>Enter the TV's code</small></button></div>
     <p class="acc-label">Security</p>
-    <div class="acc-rows">${row('data-acc-devices', 'list', 'Signed-in devices', 'See and sign out devices')}${row('data-acc-password', 'lock', 'Password', 'Change your password')}${row('data-acc-recovery', 'download', 'Recovery code', 'Make a new one if you lost it')}</div>
+    <div class="acc-rows">${row('data-acc-devices', 'list', 'Signed-in devices', 'See and sign out devices')}${row('data-acc-password', 'lock', 'Password', 'Change your password')}${row('data-acc-recovery', 'download', 'Recovery code', 'Make a new one if you lost it')}${row('data-open="https://account.glitchthekillah.com"', 'user', 'Manage account', 'Connections, devices, or delete everything')}</div>
     <div class="acc-foot"><button class="btn danger small" data-acc-signout>${icon('logout')} Sign out</button></div></div></div>`;
 }
 document.addEventListener('click', async (e) => {

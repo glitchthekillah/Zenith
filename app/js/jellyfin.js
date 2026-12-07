@@ -230,3 +230,10 @@ export const reportProgress = (it, pb, pos, paused) => api('/Sessions/Playing/Pr
 export const reportStop = (it, pb, pos) => api('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: it.Id, MediaSourceId: pb.source.Id, PlaySessionId: pb.playSessionId, PositionTicks: ticks(pos) } }).catch(() => {});
 export const stopTranscode = (pb) => api(`/Videos/ActiveEncodings?DeviceId=${deviceId}&PlaySessionId=${pb.playSessionId}`, { method: 'DELETE' }).catch(() => {});
 export const downloadUrl = (id) => `${S().url}/Items/${id}/Download?ApiKey=${S().token}`;
+
+// ── Music ──────────────────────────────────────────────────────────────
+export const music = (path, opts) => api(path, opts);
+export const userId = () => S().userId;
+// The original file, untouched, so the player can join songs with no gap; the fallback is a plain transcode
+export const audioFile = (id) => `${S().url}/Audio/${id}/stream?static=true&ApiKey=${S().token}`;
+export const audioTranscode = (id) => `${S().url}/Audio/${id}/universal?UserId=${S().userId}&DeviceId=${deviceId}&ApiKey=${S().token}&Container=mp3&AudioCodec=mp3&TranscodingContainer=mp3&TranscodingProtocol=http&MaxStreamingBitrate=320000`;
