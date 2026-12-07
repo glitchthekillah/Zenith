@@ -52,7 +52,7 @@ route('music', async (tab = '') => {
       playlists().catch(() => []),
       q({ IncludeItemTypes: AUDIO, SortBy: 'PlayCount', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' }).then((r) => r.Items || []).catch(() => [])]);
     const empty = !recent.length && !added.length && !lists.length;
-    return `${head('Music', 'Your music', '<div class="acts" style="margin-top:12px"><button class="btn gold" data-mus-shuffle-all>' + icon('shuffle') + ' Shuffle everything</button><button class="btn" data-mus-newpl>' + icon('plus') + ' New playlist</button></div>')}${chips('')}
+    return `${head('Music', 'Your music', '<div class="acts" style="margin-top:12px">' + (player.now ? '<a class="btn" href="#/nowplaying">' + icon('play') + ' Now playing</a>' : '') + '<button class="btn gold" data-mus-shuffle-all>' + icon('shuffle') + ' Shuffle everything</button><button class="btn" data-mus-newpl>' + icon('plus') + ' New playlist</button></div>')}${chips('')}
       ${empty ? '<div class="empty"><h2>No music yet</h2><p>Add a Music library to your Jellyfin server and your albums show up here.</p></div>' : ''}
       ${recent.length ? `<section class="row"><div class="row-head"><h3>Played lately</h3></div>${trackRows(recent)}</section>` : ''}
       ${shelf('New albums', added.map(albumCard).join(''), '#/music/albums')}
@@ -181,6 +181,7 @@ function setQueue(list, start = 0, shuffle = settings.music.shuffle) {
   player.queue = list; player.order = list.map((_, i) => i);
   if (shuffle) { const first = player.order.splice(start, 1)[0]; for (let i = player.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [player.order[i], player.order[j]] = [player.order[j], player.order[i]]; } player.order.unshift(first); start = 0; }
   playAt(start);
+  if (document.body.classList.contains('tv')) location.hash = '#/nowplaying'; // no player bar on TV: show the full view
 }
 function addNext(list, now = false) {
   if (!player.queue.length) return setQueue(list, 0, false);
@@ -220,7 +221,7 @@ function bar() {
   let b = $('#mus-bar'); if (b) return b;
   b = document.createElement('div'); b.id = 'mus-bar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Music player');
   b.innerHTML = `<div class="mb-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div>
-    <div class="mb-in"><a class="mb-now" data-mb-album><img alt=""><span><b></b><small></small></span></a>
+    <div class="mb-in"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a>
     <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
       <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
     <div class="mb-side"><span class="mb-time"></span><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
@@ -233,19 +234,23 @@ function paint(meta = false) {
   if (meta) {
     const art = artOf(t, 200); b.querySelector('.mb-now img').src = art || ''; b.querySelector('.mb-now img').hidden = !art;
     b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t);
-    b.querySelector('[data-mb-album]').href = t.AlbumId ? `#/album/${t.AlbumId}` : '#/music';
     $$('.trk').forEach((r) => r.classList.toggle('on', r.dataset.tid === t.Id));
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.Name, artist: by(t), album: t.Album || '', artwork: art ? [{ src: artOf(t, 512), sizes: '512x512' }] : [] });
   }
   b.querySelector('.mb-play').innerHTML = icon(player.playing ? 'pause' : 'play');
+  if (meta && $('#np-view')) paintNow();
+  $$('#np-view [data-mb="play"]').forEach((x) => (x.innerHTML = icon(player.playing ? 'pause' : 'play')));
+  $$('#np-view [data-mb="shuffle"]').forEach((x) => x.classList.toggle('on', settings.music.shuffle));
+  $$('#np-view [data-mb="repeat"]').forEach((x) => { x.classList.toggle('on', settings.music.repeat !== 'off'); x.querySelector('em').textContent = settings.music.repeat === 'one' ? '1' : ''; });
   b.querySelector('[data-mb="shuffle"]').classList.toggle('on', settings.music.shuffle);
   const rp = b.querySelector('[data-mb="repeat"]'); rp.classList.toggle('on', settings.music.repeat !== 'off'); rp.querySelector('em').textContent = settings.music.repeat === 'one' ? '1' : '';
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
   tick();
 }
 function tick() {
-  const b = $('#mus-bar'); if (!b || b.hidden) return;
   const d = player.cur?.buf.duration || secs(player.now || {}), p = position();
+  const nv = $('#np-view'); if (nv && !seeking) { nv.querySelector('.np-time').textContent = `${fmtTime(p)} / ${fmtTime(d)}`; nv.querySelector('[data-mb-seek]').value = d ? Math.round((p / d) * 1000) : 0; nv.querySelector('.np-seek i').style.width = `${d ? (p / d) * 100 : 0}%`; }
+  const b = $('#mus-bar'); if (!b || b.hidden) return;
   b.querySelector('.mb-time').textContent = player.cur ? `${fmtTime(p)} / ${fmtTime(d)}` : player.playing ? 'Loading…' : `0:00 / ${fmtTime(d)}`;
   if (!seeking) { b.querySelector('[data-mb-seek]').value = d ? Math.round((p / d) * 1000) : 0; b.querySelector('.mb-seek i').style.width = `${d ? (p / d) * 100 : 0}%`; }
 }
@@ -264,6 +269,28 @@ function queueDialog() {
     const r = e.target.closest('[data-qpos]'); if (r) { playAt(+r.dataset.qpos); d.close(); }
   });
 }
+
+// ── Now playing: the full-screen view (phones tap the bar; TVs get here from the Music page) ──
+const ctl = () => `<div class="np-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
+  <button class="icon-btn mb-play big" data-mb="play" aria-label="Play or pause">${icon(player.playing ? 'pause' : 'play')}</button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>`;
+function paintNow() {
+  const v = $('#np-view'), t = player.now; if (!v || !t) return;
+  const art = artOf(t, 900);
+  v.querySelector('.np-art').innerHTML = art ? `<img src="${esc(art)}" alt="">` : icon('music');
+  v.querySelector('.np-bg').style.backgroundImage = art ? `url("${art.replace(/"/g, '')}")` : '';
+  v.querySelector('h1').textContent = t.Name;
+  v.querySelector('.np-by').innerHTML = `${t.ArtistItems?.[0] ? `<a href="#/artist/${t.ArtistItems[0].Id}">${esc(by(t))}</a>` : esc(by(t))}${t.Album ? ` · ${t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album)}</a>` : esc(t.Album)}` : ''}`;
+  const up = player.order.slice(player.pos + 1, player.pos + 6).map((qi) => player.queue[qi]);
+  v.querySelector('.np-next').innerHTML = up.length ? `<h3>Up next</h3>${up.map((u, i) => `<div class="trk" data-qpos="${player.pos + 1 + i}" tabindex="0"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span><span class="trk-d">${fmtTime(secs(u))}</span><span></span></div>`).join('')}` : '';
+}
+route('nowplaying', () => {
+  if (!player.now) return `<div class="empty"><h2>Nothing playing</h2><p>Pick an album, a playlist or shuffle everything.</p><a class="btn gold" href="#/music">Open Music</a></div>`;
+  setTimeout(() => { paintNow(); paint(); tick(); $('#np-view [data-mb="play"]')?.focus({ preventScroll: true }); }, 0);
+  return `<div id="np-view"><div class="np-bg"></div><div class="np-art"></div><div class="np-info"><span class="kicker">Now playing</span><h1></h1><p class="np-by"></p>
+    <div class="np-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div><span class="np-time"></span>${ctl()}
+    <div class="np-more"><button class="btn" data-mb="queue">${icon('list')} Queue</button></div><div class="np-next"></div></div></div>`;
+});
+document.addEventListener('click', (e) => { const r = e.target.closest('#np-view [data-qpos]'); if (r) playAt(+r.dataset.qpos); }, true);
 
 // ── Playlists (kept on your Jellyfin server, so they show up in every app) ──
 async function pickPlaylist(ids) {
@@ -313,7 +340,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.trk[data-tid],.trk[data-qpos]')) e.target.click(); });
 document.addEventListener('input', (e) => {
-  if (e.target.matches('[data-mb-seek]')) { seeking = true; const d = player.cur?.buf.duration || 0; $('#mus-bar .mb-time').textContent = `${fmtTime((e.target.value / 1000) * d)} / ${fmtTime(d)}`; $('#mus-bar .mb-seek i').style.width = `${e.target.value / 10}%`; }
+  if (e.target.matches('[data-mb-seek]')) { seeking = true; const d = player.cur?.buf.duration || 0, txt = `${fmtTime((e.target.value / 1000) * d)} / ${fmtTime(d)}`; $$('#mus-bar .mb-time,#np-view .np-time').forEach((x) => (x.textContent = txt)); e.target.nextElementSibling && (e.target.nextElementSibling.style.width = `${e.target.value / 10}%`); }
   if (e.target.matches('.mb-vol')) { settings.music.volume = e.target.value / 100; if (player.gain) player.gain.gain.value = settings.music.volume; }
 });
 document.addEventListener('change', (e) => {

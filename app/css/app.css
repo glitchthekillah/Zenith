@@ -1413,3 +1413,14 @@ body.tv #mus-bar{display:none}
 .srv-row .srv-dot.h-slow{background:#f5c542;box-shadow:0 0 0 4px rgba(245,197,66,.18)}
 .srv-row .srv-dot.h-down{background:#ff5a6a;box-shadow:0 0 0 4px rgba(255,90,106,.18)}
 .srv-health{display:block;font-size:12px;margin-top:2px}.srv-health.h-slow{color:#f5c542}.srv-health.h-down{color:#ff7a86}.srv-health.h-ok{color:var(--mute)}
+/* Now playing (full screen) */
+#np-view{position:relative;display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:40px;align-items:center;min-height:calc(100vh - 220px);padding:20px 0}
+.np-bg{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat;filter:blur(60px) saturate(1.3) brightness(.45);opacity:.8;transform:scale(1.2);pointer-events:none}
+.np-art{aspect-ratio:1;border-radius:20px;overflow:hidden;background:var(--glass2);display:grid;place-items:center;box-shadow:0 40px 80px -30px #000}.np-art img{width:100%;height:100%;object-fit:cover}.np-art>.i{width:96px;height:96px;opacity:.4}
+.np-info h1{font:700 40px/1.05 var(--disp);margin:6px 0 8px;letter-spacing:-.03em}.np-by{color:var(--mute);margin:0 0 22px}.np-by a{color:var(--text)}
+.np-seek{position:relative;height:6px;border-radius:3px;background:var(--line)}.np-seek i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--amber);pointer-events:none}.np-seek input{position:absolute;inset:-10px 0;width:100%;height:26px;opacity:0;cursor:pointer;margin:0}
+.np-time{display:block;color:var(--mute);font-size:13px;margin:8px 0 14px;font-variant-numeric:tabular-nums}
+.np-ctl{display:flex;gap:14px;align-items:center}.np-ctl .on{color:var(--amber)}.np-ctl em{font-style:normal;font-size:10px;font-weight:700;margin-left:-6px}.np-ctl .mb-play.big{width:66px;height:66px}.np-ctl .mb-play.big .i{width:28px;height:28px}
+.np-more{margin:18px 0 8px}.np-next h3{margin:16px 0 8px;font-size:14px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+body.phone #np-view{grid-template-columns:1fr;gap:20px;min-height:0}body.phone .np-art{max-width:340px;width:100%;margin:0 auto}body.phone .np-info h1{font-size:28px}body.phone .np-ctl{justify-content:center}body.phone .np-next{display:none}
+body.tv #np-view{gap:60px}body.tv .np-info h1{font-size:52px}

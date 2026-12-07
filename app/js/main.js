@@ -134,7 +134,7 @@ function topBar() {
 }
 function paintNav() {
   const { name } = current();
-  const group = { item: 'home', library: 'home', album: 'music', artist: 'music', playlist: 'music', series: 'read', 'request-item': 'request', 'request-search': 'request', requests: 'request', person: 'search' }[name] || name;
+  const group = { item: 'home', library: 'home', album: 'music', nowplaying: 'music', artist: 'music', playlist: 'music', series: 'read', 'request-item': 'request', 'request-search': 'request', requests: 'request', person: 'search' }[name] || name;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === group));
 }
 on('route', paintNav);
