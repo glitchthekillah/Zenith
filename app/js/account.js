@@ -101,7 +101,10 @@ async function snapshot(acc) {
     if (!avatar && data.profile?.avatar) avatar = remotePics.get(acc.email + ':' + remoteId(acc, p.id)) || '';
     list.push({ id: remoteId(acc, p.id), name: p.name, updated: p.updated || 0, data, avatar });
   }
-  return { v: 1, profiles: list, removed: acc.removed || [] };
+  // Sending a profile means it isn't removed (it may have been marked removed elsewhere, then kept here)
+  const sent = new Set(list.map((p) => p.id));
+  acc.removed = (acc.removed || []).filter((id) => !sent.has(id));
+  return { v: 1, profiles: list, removed: acc.removed };
 }
 const pushing = new Set();
 async function push(acc = current()) {
@@ -110,6 +113,9 @@ async function push(acc = current()) {
   pushing.add(acc.email);
   try {
     const snap = await snapshot(acc);
+    // A device with none of the account's profiles has nothing to say about them: never send an empty list
+    // (that would empty the account for every other device)
+    if (!snap.profiles.length) return;
     const print = fingerprint(snap.profiles.map((p) => [p.id, p.name, p.data, p.avatar.length]).concat(snap.removed));
     if (print === acc.print) return;
     const data = await seal(await dataKey(acc), enc.encode(JSON.stringify(snap)));
@@ -134,7 +140,9 @@ async function pull(acc) {
   if (!r.data) { acc.version = r.version || 0; keep(); return out; }
   const snap = JSON.parse(dec.decode(await open(await dataKey(acc), r.data)));
   acc.ids ||= {};
-  const removed = new Set([...(acc.removed || []), ...(snap.removed || [])]);
+  // A profile the account still has beats an old "removed" mark for it (a device put it back)
+  const live = new Set((snap.profiles || []).map((p) => p.id));
+  const removed = new Set([...(acc.removed || []), ...(snap.removed || [])].filter((id) => !live.has(id)));
   acc.removed = [...removed];
   const synced = acc.prints || {};
   for (const p of snap.profiles || []) {
@@ -538,7 +546,15 @@ profiles.remove = (id, prefer) => {
 };
 
 // Background sync: pull on start (restart into fresh settings if the profile in use changed), push every half minute
-const syncAll = async () => { let changed = false; for (const a of accounts()) { if ((await pull(a).catch(() => ({}))).activeChanged) changed = true; else push(a); } return changed; };
+const syncAll = async () => {
+  let changed = false;
+  for (const a of accounts()) { if ((await pull(a).catch(() => ({}))).activeChanged) changed = true; else push(a); }
+  // Signed in but still on an empty profile (no servers, no account): move to the account's profile
+  const me = profiles.active();
+  const theirs = profiles.list().find((p) => p.account && db.accounts[p.account]?.token);
+  if (!changed && theirs && !profiles.owner(me) && !hasServers(profiles.data(me))) { reloading = true; removeProfile(me, theirs.id); return false; }
+  return changed;
+};
 if (accounts().length) {
   setTimeout(async () => {
     if (document.body.classList.contains('playing')) return; // checked again on the next start
