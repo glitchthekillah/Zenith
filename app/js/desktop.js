@@ -39,6 +39,10 @@
     installUpdate: () => invoke('update_install'),
     discord: (activity) => invoke('discord_set', { activity: activity || null }),
     webLogin: (url) => invoke('web_login', { url }),
+    libraryGet: () => invoke('library_get'),
+    libraryScan: () => invoke('library_scan'),
+    libraryAdd: () => invoke('library_add'),
+    libraryRemove: (folder) => invoke('library_remove', { folder }),
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     focused: () => focused,
   };

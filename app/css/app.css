@@ -1424,3 +1424,5 @@ body.tv #mus-bar{display:none}
 .np-more{margin:18px 0 8px}.np-next h3{margin:16px 0 8px;font-size:14px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
 body.phone #np-view{grid-template-columns:1fr;gap:20px;min-height:0}body.phone .np-art{max-width:340px;width:100%;margin:0 auto}body.phone .np-info h1{font-size:28px}body.phone .np-ctl{justify-content:center}body.phone .np-next{display:none}
 body.tv #np-view{gap:60px}body.tv .np-info h1{font-size:52px}
+.lib-folders{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.lib-folders .chip{display:inline-flex;align-items:center;gap:6px;background:var(--well);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px}
+.vid-list{display:grid;gap:4px}.lvid{width:100%;max-height:70vh;border-radius:12px;background:#000}
