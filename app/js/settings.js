@@ -138,17 +138,34 @@ function srvCard(g) {
 }
 const connected = (k) => !!(k === 'jellyfin' ? jf.ready() : k === 'kavita' ? kv.ready() : k === 'seerr' ? seerr.ready() : settings.servers.ask?.name);
 
-// First run: Jellyfin first (it's the main thing), everything else optional
-route('welcome', async () => `<div class="login"><div class="login-card"><div class="gateorb"></div><h1>Welcome to Zenith</h1><p>Watch, read and request from your own servers, all in one place.</p>
+route('welcome', async () => {
+  const tv = document.body.classList.contains('tv'), phone = document.body.classList.contains('phone');
+  // First choice: an existing Zenith account brings every server sign-in at once; otherwise set up a server here
+  return `<div class="login"><div class="login-card"><div class="gateorb"></div><h1>Welcome to Zenith</h1><p>Watch, read and request from your own servers, all in one place.</p>
+  <div class="welcome-start">
+    <button class="welcome-opt main" data-acc-open="${tv ? 'tv' : 'in'}">${icon('user')}<span><b>I have a Zenith account</b><small>${tv ? 'Sign in with your phone. All your servers come with you.' : 'Sign in once. All your servers and profiles come with you.'}</small></span>${icon('next')}</button>
+    ${tv ? '<button class="welcome-opt" data-acc-open="in">' + icon('lock') + '<span><b>Type my email and password</b><small>Sign in on the TV itself</small></span>' + icon('next') + '</button>' : ''}
+    ${phone ? '<p class="welcome-tip">' + icon('phone') + '<span>Signed in on a computer? Open <b>Settings, Profile, Sign in a phone</b> there and scan the code with this phone\'s camera.</span></p>' : ''}
+    <button class="welcome-opt" data-welcome-server>${icon('link')}<span><b>Set up with my server</b><small>Sign in to Jellyfin, or add Kavita and request sites</small></span>${icon('next')}</button>
+    ${profiles.list().length > 1 ? '<button class="btn" data-switch-profile>Switch profile</button>' : ''}
+  </div>
+  <div class="welcome-server" hidden>
   <form id="first-form"><label class="lab">Jellyfin server address<div class="field">${icon('link')}<input name="url" placeholder="https://jellyfin.example.com" autocomplete="url" required></div></label>
   <label class="lab">Username<div class="field">${icon('user')}<input name="username" autocomplete="username" required></div></label>
   <label class="lab">Password<div class="field">${icon('lock')}<input name="password" type="password" autocomplete="current-password"></div></label>
   <p class="err" id="first-err"></p><button class="btn gold big">Sign in</button></form>
   <button class="btn" style="width:100%;margin-top:10px" data-qc>Use Quick Connect instead</button>
   <small>No Jellyfin? <a href="#/settings">Set up other servers</a> instead. Your password goes only to your server.</small>
-  <div class="acc-welcome"><span>Already use Zenith somewhere else?</span>
-    ${document.body.classList.contains('tv') ? '<button class="btn" data-acc-open="tv">Sign in with your phone</button>' : ''}<button class="btn" data-acc-open="in">Sign in to your Zenith account</button>
-    ${profiles.list().length > 1 ? '<button class="btn" data-switch-profile>Switch profile</button>' : ''}</div></div></div>`);
+  <button class="btn" style="width:100%;margin-top:10px" data-welcome-back>${icon('back')} Back</button>
+  </div></div></div>`;
+});
+document.addEventListener('click', (e) => {
+  const open = e.target.closest('[data-welcome-server]'), back = e.target.closest('[data-welcome-back]');
+  if (!open && !back) return;
+  const card = e.target.closest('.login-card'); if (!card) return;
+  card.querySelector('.welcome-start').hidden = !!open; card.querySelector('.welcome-server').hidden = !open;
+  (open ? card.querySelector('#first-form input') : card.querySelector('[data-welcome-server]'))?.focus();
+});
 
 document.addEventListener('submit', async (e) => {
   if (e.target.id === 'first-form') {

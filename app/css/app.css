@@ -1350,3 +1350,21 @@ body.tv #tabbar .nav-profile:focus-visible > :first-child { background:var(--bg)
 .acc-foot { display:flex; justify-content:flex-end; margin-top:12px; }
 body.phone .acc-tiles { grid-template-columns:1fr 1fr; }
 body.tv .acc-tile:focus-visible, body.tv .acc-row:focus-visible { background:var(--glass2) !important; color:var(--text) !important; box-shadow:0 0 0 3px var(--text) !important; translate:none !important; scale:1 !important; }
+
+/* Welcome: account first, server setup second */
+.welcome-start { display:grid; gap:10px; margin-top:18px; text-align:left; }
+.welcome-opt { display:flex; align-items:center; gap:14px; width:100%; padding:16px; border-radius:14px; border:1px solid var(--line); background:var(--glass, rgb(255 255 255 / .04)); color:var(--text); font:inherit; text-align:left; cursor:pointer; transition:background .15s, border-color .15s; }
+.welcome-opt > span { flex:1; display:grid; gap:3px; }
+.welcome-opt small { color:var(--mute); }
+.welcome-opt > .i:first-child { width:24px; height:24px; flex:none; color:var(--amber, #f5b041); }
+.welcome-opt > .i:last-child { width:16px; height:16px; flex:none; color:var(--mute); }
+.welcome-opt.main { border-color:color-mix(in srgb, var(--amber, #f5b041) 55%, transparent); background:color-mix(in srgb, var(--amber, #f5b041) 12%, transparent); }
+.welcome-opt:hover, .welcome-opt:focus-visible { background:var(--glass2); }
+.welcome-tip { display:flex; gap:10px; align-items:flex-start; margin:0; padding:2px 4px; color:var(--mute); font-size:14px; }
+.welcome-tip .i { width:18px; height:18px; flex:none; margin-top:2px; }
+.welcome-server { margin-top:18px; }
+body.tv .welcome-opt:focus-visible { background:var(--glass2) !important; color:var(--text) !important; box-shadow:0 0 0 3px var(--text) !important; translate:none !important; scale:1 !important; }
+.login-card .welcome-opt b, .login-card .welcome-opt small { display:block; margin:0; padding:0; line-height:1.35; }
+.login-card .welcome-opt b { font-size:16px; }
+.login-card .welcome-opt small { font-size:14px; margin-top:2px; }
+.login-card .welcome-tip span { line-height:1.4; }

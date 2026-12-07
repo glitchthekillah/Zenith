@@ -105,7 +105,8 @@ async function snapshot(acc) {
 }
 const pushing = new Set();
 async function push(acc = current()) {
-  if (!acc?.token || pushing.has(acc.email)) return;
+  // Never while a restart is pending: the settings in memory are older than what's saved
+  if (!acc?.token || pushing.has(acc.email) || reloading) return;
   pushing.add(acc.email);
   try {
     const snap = await snapshot(acc);
@@ -153,10 +154,20 @@ async function pull(acc) {
     const localPrint = local ? fingerprint(profiles.data(id)) : null;
     const changedHere = local && synced[p.id] && localPrint !== synced[p.id];
     if (!local || (!changedHere && localPrint !== fingerprint(p.data))) {
+      // The account's copy wins, but a server sign-in only this device has is never dropped
+      const here = local ? profiles.data(id) : null;
+      const data = local ? { ...p.data, groups: mergeGroups(p.data.groups, here.groups) } : p.data;
+      // Same for the picture: a profile that has one here keeps it if the account's copy says none
+      if (local && !p.data.profile?.avatar && here.profile?.avatar) data.profile = { ...(p.data.profile || {}), avatar: here.profile.avatar, crop: here.profile.crop ?? null };
       profiles.upsert({ id, name: p.name, updated: p.updated, account: acc.email });
-      profiles.setData(id, p.data);
-      if (id === profiles.active()) out.activeChanged = true;
-    } else if (local.account !== acc.email) profiles.setOwner(id, acc.email);
+      // Merged back to exactly what's here already: nothing to load (the merged copy goes up on the next push)
+      if (fingerprint(data) !== localPrint) { profiles.setData(id, data); if (id === profiles.active()) out.activeChanged = true; }
+    } else {
+      if (local.account !== acc.email) profiles.setOwner(id, acc.email);
+      // Changed here too: this device's copy wins, plus any server sign-ins only the account's copy has
+      const mine = profiles.data(id), groups = mergeGroups(mine.groups, p.data.groups);
+      if (fingerprint(groups) !== fingerprint(mine.groups || [])) { profiles.setData(id, { ...mine, groups }); if (id === profiles.active()) out.activeChanged = true; }
+    }
     // The picture syncs on its own: a new one comes down even when nothing else in the profile changed
     const sig = p.avatar ? p.avatar.length + ':' + p.avatar.slice(-40) : '';
     if (p.avatar) remotePics.set(acc.email + ':' + p.id, p.avatar);
@@ -169,6 +180,23 @@ async function pull(acc) {
   }
   acc.prints = synced; acc.version = r.version; acc.print = null; keep();
   return out;
+}
+// Server cards from two copies of a profile: start from `base`, add cards and sign-ins only `extra` has.
+// Cards are matched by their servers' addresses (ids like "g1" mean different things on different devices).
+const hostOf = (s) => { try { return new URL(s.url).host.toLowerCase(); } catch { return ''; } };
+const groupHosts = (g) => Object.values(g?.servers || {}).filter((s) => s?.url).map(hostOf).filter(Boolean);
+function mergeGroups(base = [], extra = []) {
+  const out = JSON.parse(JSON.stringify(base || []));
+  for (const g of extra || []) {
+    const hosts = groupHosts(g); if (!hosts.length) continue;
+    const match = out.find((o) => groupHosts(o).some((h) => hosts.includes(h)));
+    if (!match) { const copy = JSON.parse(JSON.stringify(g)); if (out.some((o) => o.id === copy.id)) copy.id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); out.push(copy); continue; }
+    match.servers ||= {};
+    for (const [k, s] of Object.entries(g.servers || {})) if (s?.url && !match.servers[k]?.url) match.servers[k] = JSON.parse(JSON.stringify(s));
+  }
+  // An empty starter card isn't worth keeping once there are real ones
+  const real = out.filter((g) => groupHosts(g).length);
+  return real.length ? real : out;
 }
 const remoteIdIfLinked = (acc, localId) => Object.keys(acc.ids || {}).find((r) => acc.ids[r] === localId);
 const hasServers = (data) => (data.groups || []).some((g) => Object.values(g.servers || {}).some((s) => s?.url));
@@ -184,13 +212,18 @@ function signedOutRemotely(acc) { acc.token = null; keep(); toast(`${acc.email} 
 // is replaced by the account's profiles.
 async function attach(acc, { add = false, fresh = false } = {}) {
   const prev = db.accounts[acc.email];
-  db.accounts[acc.email] = { ...acc, ...(prev ? { ids: prev.ids || {}, prints: prev.prints || {}, removed: prev.removed || [] } : {}) };
+  // Signing in again keeps how profiles link up, but forgets what was last synced: the account's copy is
+  // taken first (leftovers from an old or deleted account must not win over it)
+  db.accounts[acc.email] = { ...acc, ...(prev ? { ids: prev.ids || {}, removed: prev.removed || [] } : {}) };
   acc = db.accounts[acc.email];
   keep();
   const me = profiles.active();
   const linkMe = !add && !profiles.owner(me) && (fresh || hasServers(profiles.data(me)));
   if (linkMe) { profiles.setOwner(me, acc.email); acc.ids ||= {}; if (!fresh) acc.ids[newId()] = me; else acc.ids[me] = me; keep(); }
   const got = fresh ? { ids: [] } : await pull(acc);
+  // If the profile in use just changed, the settings in memory are stale: pushing now would save them over the
+  // account's copy. The restart after signing in loads the new copy, and the next sync pushes from there.
+  if (got.activeChanged) { reloading = true; return true; }
   await push(acc);
   // Where to land: the account's first profile, unless the profile in use just joined it
   const target = linkMe ? me : got.ids[0];
