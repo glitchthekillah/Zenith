@@ -169,7 +169,7 @@ function build() {
   if ('mediaSession' in navigator) {
     const it = S.item;
     navigator.mediaSession.metadata = new MediaMetadata({ title: it.Name, artist: it.SeriesName || '', album: it.SeasonName || '', artwork: [{ src: jf.img(it, 'Primary', 512), sizes: '512x512' }].filter((a) => a.src) });
-    const h = { play: () => v.play(), pause: () => v.pause(), seekbackward: () => seekBy(-skipB()), seekforward: () => seekBy(skipF()), nexttrack: () => nextEpisode(), previoustrack: () => prevEpisode(), seekto: (d) => seekTo(d.seekTime) };
+    const h = { play: () => v.play().catch(quietAbort), pause: () => v.pause(), seekbackward: () => seekBy(-skipB()), seekforward: () => seekBy(skipF()), nexttrack: () => nextEpisode(), previoustrack: () => prevEpisode(), seekto: (d) => seekTo(d.seekTime) };
     for (const [k, fn] of Object.entries(h)) { try { navigator.mediaSession.setActionHandler(k, fn); } catch {} }
   }
 }
@@ -451,7 +451,15 @@ function seekTo(t) {
     const inBuffer = [...Array(v.buffered.length).keys()].some((i) => local >= v.buffered.start(i) - 1 && local <= v.buffered.end(i) + 30);
     if (local >= 0 && inBuffer) v.currentTime = local; else load(t);
   } else S.v.currentTime = t;
+  watchSeek();
   tick();
+}
+// After a seek, a converted stream can wait on segments the server hasn't made yet. If it is still stuck
+// after a few seconds, restart the stream at that spot (the server then converts from there first).
+function watchSeek() {
+  const s = S; if (!s?.pb?.hls) return;
+  clearTimeout(s.seekWatch);
+  s.seekWatch = setTimeout(() => { if (S === s && !s.v.paused && s.v.readyState < 3) load(pos()); }, 6000);
 }
 const seekBy = (s) => { seekTo(pos() + s); flash(`${s > 0 ? '+' : ''}${s}s`); };
 function setupSeek() {
@@ -488,7 +496,9 @@ async function loadSegments(it) {
 }
 
 // Controls
-function toggle() { if (!S) return; if (S.v.paused) S.v.play().catch(fail); else S.v.pause(); wake(); }
+// A play() that a later pause or seek overtook rejects with AbortError: that's normal, not a playback problem.
+const quietAbort = (e) => { if (e?.name !== 'AbortError') throw e; };
+function toggle() { if (!S) return; if (S.v.paused) S.v.play().catch((e) => { if (e?.name !== 'AbortError') fail(e); }); else S.v.pause(); wake(); }
 async function fullscreen(on) {
   if (desktop) { const r = await desktop.win('fullscreen', on); document.body.classList.toggle('fullscreen', r.fullscreen); return; }
   if (document.fullscreenElement) document.exitFullscreen(); else root().requestFullscreen?.();

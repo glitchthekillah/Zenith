@@ -34,7 +34,8 @@ export function installTvNavigation() {
   document.addEventListener('focusin', ({target}) => {
     const strip = target.closest('.strip');
     if (strip) rowMemory.set(strip, target);
-    const card = target.closest('[data-tv-preview]');
+    // Only shelf rows (Home and similar) get the big title area; grids and lists keep their own layout.
+    const card = target.closest('.strip [data-tv-preview]');
     // Keep the last title up while focus visits other controls on the same page, so the layout never jumps
     if (!card) return;
     preview.hidden = false;
@@ -60,8 +61,10 @@ export function installTvNavigation() {
     }
     const box = el.getBoundingClientRect();
     const rail = strip.getBoundingClientRect();
-    const delta = box.left < rail.left ? box.left - rail.left : Math.max(0, box.right - rail.right);
-    if (delta) strip.scrollBy({left:delta,behavior});
+    // Netflix-style: the selected title becomes the first one in the row (as far as the row can scroll),
+    // so it is always fully on screen; partly visible neighbours keep their blur.
+    const delta = box.left - rail.left - (parseFloat(getComputedStyle(strip).paddingLeft) || 0);
+    if (Math.abs(delta) > 1) strip.scrollBy({left:delta,behavior});
     const row = strip.closest('.row') || strip;
     const top = document.getElementById('top')?.getBoundingClientRect().bottom || 0;
     const anchor = Math.max(top, preview.hidden ? 0 : preview.getBoundingClientRect().bottom) + 12;
@@ -84,13 +87,15 @@ export function installTvNavigation() {
     if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return;
     const horizontal = ['ArrowLeft','ArrowRight'].includes(e.key);
     const step = ['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1;
-    const popup = document.querySelector('dialog[open]') || document.querySelector('#update:not([hidden]),.zmenu');
+    // The top-most dialog (one opened from another sits last), else the update card or a dropdown
+    const popup = [...document.querySelectorAll('dialog[open]')].at(-1) || document.querySelector('#update:not([hidden]),.zmenu');
     const player = document.querySelector('#player:not([hidden])');
     if (!popup && (document.querySelector('#reader:not([hidden])') ||
         (player && (!player.contains(el) || el === player || player.classList.contains('idle') ||
         player.querySelector('.pl-error,.pl-menu,.pl-still'))))) return;
     if (el.matches('textarea,[contenteditable=true]') || horizontal && el.matches('input:not([type=checkbox])') ||
-        el.closest('#top-search') && document.querySelector('#live-search')) return;
+        // TV: results under the search box are real focus stops (OK on the input only opens the keyboard)
+        el.closest('#top-search') && document.querySelector('#live-search') && !document.body.classList.contains('tv')) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const now = performance.now();
     if (e.repeat && now - lastStep < 140) return;
@@ -109,7 +114,7 @@ export function installTvNavigation() {
       if (i >= 0) {
         if (cards[i + step]) focus(cards[i + step]);
         else if (step < 0) { returnTo = el; focus(sidebar.querySelector('.on') || controls(sidebar)[0]); }
-        else focus(strip.closest('.row')?.querySelector('.row-head a'));
+        else if (cards.length > 1) focus(cards[0]); // Netflix-style: past the last title, back to the first
         return;
       }
     }

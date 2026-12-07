@@ -56,17 +56,24 @@ export const profiles = {
   },
 };
 // Keep the list's name in step with the name set in Settings
-on('servers', () => { const me = profiles.byId(reg.active); const n = settings.profile?.name || ''; if (me && me.name !== n) { me.name = n; me.updated = Date.now(); write(); } });
+on('servers', () => { const me = profiles.byId(reg.active); const n = settings.profile?.name || settings.servers?.jellyfin?.name || settings.servers?.kavita?.name || ''; if (me && me.name !== n) { me.name = n; me.updated = Date.now(); write(); } });
 
+// The name people see: the profile's own name, else the name it signs in to its server with
+export const displayName = (p) => {
+  if (p.name) return p.name;
+  const d = p.id === reg.active ? settings : profiles.data(p.id);
+  const g = (d.groups || []).find((x) => x.servers?.jellyfin?.name || x.servers?.kavita?.name);
+  return d.profile?.name || g?.servers?.jellyfin?.name || g?.servers?.kavita?.name || 'Profile';
+};
 const tileArt = async (p) => {
   try { const blob = await getAvatar(avatarKey(p.id)); if (blob) return `<img src="${URL.createObjectURL(blob)}" alt="">`; } catch {}
-  return `<span class="av-letter">${esc((p.name || '?').slice(0, 1).toUpperCase())}</span>`;
+  return `<span class="av-letter">${esc(displayName(p).slice(0, 1).toUpperCase())}</span>`;
 };
 
 // "Who's watching?": big tiles that work with touch, mouse and a TV remote
 export async function openPicker({ required = false } = {}) {
   let managing = false;
-  const tiles = async () => (await Promise.all(reg.list.map(async (p) => `<button class="profile-tile${p.id === reg.active ? ' on' : ''}" data-profile="${p.id}"><span class="pic">${await tileArt(p)}${managing ? `<span class="edit">${icon('settings')}</span>` : ''}</span><b>${esc(p.name || 'Profile')}</b></button>`))).join('')
+  const tiles = async () => (await Promise.all(reg.list.map(async (p) => `<button class="profile-tile${p.id === reg.active ? ' on' : ''}" data-profile="${p.id}"><span class="pic">${await tileArt(p)}${managing ? `<span class="edit">${icon('settings')}</span>` : ''}</span><b>${esc(displayName(p))}</b></button>`))).join('')
     + (managing ? '' : `<button class="profile-tile add" data-profile-add><span class="pic">${icon('plus')}</span><b>Add profile</b></button>`);
   const d = modal(`<div class="profiles"><h1>Who's watching?</h1><div class="profiles-grid"></div>
     <div class="profiles-foot"><button class="btn" data-profile-manage>Manage profiles</button></div></div>`, { wide: true });
@@ -106,7 +113,7 @@ function editProfile(id, done) {
   const p = profiles.byId(id); if (!p) return;
   const active = id === reg.active;
   const d = modal(`<h2>Edit profile</h2><form style="display:grid;gap:12px">
-    <label class="lab">Name<div class="field">${icon('user')}<input name="name" maxlength="40" value="${esc(p.name)}" required autocomplete="off"></div></label>
+    <label class="lab">Name<div class="field">${icon('user')}<input name="name" maxlength="40" value="${esc(displayName(p))}" required autocomplete="off"></div></label>
     <p class="hint" style="margin:0">${active ? 'Change the picture in Settings, Profile.' : 'Switch to this profile to change its picture and servers.'}</p>
     <div class="modal-actions">${active ? '' : '<button type="button" class="btn danger" data-del>Remove profile</button>'}<button class="btn gold">Save</button></div></form>`);
   d.querySelector('form').addEventListener('submit', (e) => {
