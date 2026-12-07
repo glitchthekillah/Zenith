@@ -459,7 +459,11 @@ function seekTo(t) {
 function watchSeek() {
   const s = S; if (!s?.pb?.hls) return;
   clearTimeout(s.seekWatch);
-  s.seekWatch = setTimeout(() => { if (S === s && !s.v.paused && s.v.readyState < 3) load(pos()); }, 6000);
+  const at = s.v.currentTime;
+  s.seekWatch = setTimeout(() => {
+    const v = s.v; const left = (v.duration || Infinity) - v.currentTime;
+    if (S === s && !v.paused && !v.ended && left > 5 && Math.abs(v.currentTime - at) < 0.5 && v.readyState < 3) load(pos());
+  }, 6000);
 }
 const seekBy = (s) => { seekTo(pos() + s); flash(`${s > 0 ? '+' : ''}${s}s`); };
 function setupSeek() {
