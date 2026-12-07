@@ -218,8 +218,27 @@ async function attach(acc, { add = false, fresh = false } = {}) {
   acc = db.accounts[acc.email];
   keep();
   const me = profiles.active();
+  // Signing in (not adding): the profile in use becomes the account's main profile, with this device's own
+  // servers and picture merged into it, so you end up with one profile that has everything
+  if (!add && !fresh && !profiles.owner(me)) {
+    const got = await pull(acc);
+    const main = got.ids[0];
+    if (main && main !== me) {
+      const mine = profiles.data(me), theirs = profiles.data(main);
+      const groups = mergeGroups(theirs.groups, mine.groups);
+      const merged = { ...theirs, groups };
+      if (!theirs.profile?.avatar && mine.profile?.avatar) {
+        try { const pic = await getAvatar(avatarKey(me)); if (pic) { await putAvatar(pic, avatarKey(main)); merged.profile = { ...(theirs.profile || {}), avatar: mine.profile.avatar, crop: mine.profile.crop ?? null }; } } catch {}
+      }
+      profiles.setData(main, merged); keep();
+      reloading = true;
+      removeProfile(me, main); // switches to the account's profile and restarts; the merged copy goes up from there
+      return true;
+    }
+    if (main === me || got.activeChanged) { reloading = true; return true; }
+  }
   const linkMe = !add && !profiles.owner(me) && (fresh || hasServers(profiles.data(me)));
-  if (linkMe) { profiles.setOwner(me, acc.email); acc.ids ||= {}; if (!fresh) acc.ids[newId()] = me; else acc.ids[me] = me; keep(); }
+  if (linkMe) { profiles.setOwner(me, acc.email); acc.ids ||= {}; acc.ids[me in acc.ids ? newId() : me] = me; keep(); }
   const got = fresh ? { ids: [] } : await pull(acc);
   // If the profile in use just changed, the settings in memory are stale: pushing now would save them over the
   // account's copy. The restart after signing in loads the new copy, and the next sync pushes from there.
