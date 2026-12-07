@@ -30,9 +30,19 @@ export const profiles = {
     p.id = newId; if (reg.active === oldId) reg.active = newId; write();
   },
   upsert(p) { const i = reg.list.findIndex((x) => x.id === p.id); if (i < 0) reg.list.push(p); else reg.list[i] = { ...reg.list[i], ...p }; write(); },
-  remove(id) {
-    if (id === reg.active) throw new Error("You can't remove the profile you're using.");
-    reg.list = reg.list.filter((p) => p.id !== id); write(); store(DATA(id), null); deleteAvatar(avatarKey(id)).catch(() => {});
+  remove(id, prefer) {
+    if (!profiles.byId(id)) return;
+    if (reg.list.length < 2) throw new Error('You need at least one profile. Add another before removing this one.');
+    deleteAvatar(avatarKey(id)).catch(() => {});
+    if (id !== reg.active) { reg.list = reg.list.filter((p) => p.id !== id); write(); store(DATA(id), null); return; }
+    // Removing the profile in use: move to another profile, dropping this one's data instead of saving it
+    const next = (prefer && prefer !== id && profiles.byId(prefer)) || reg.list.find((p) => p.id !== id);
+    store(LIVE, localStorage.getItem(DATA(next.id)) || JSON.stringify({ profile: { name: next.name || '' } }));
+    store(DATA(next.id), null);
+    reg.list = reg.list.filter((p) => p.id !== id); reg.active = next.id; write();
+    sessionStorage.setItem('zenith-picked', '1');
+    location.hash = '#/home';
+    location.reload();
   },
   switchTo(id) {
     if (!profiles.byId(id)) return;
@@ -46,14 +56,18 @@ export const profiles = {
     location.hash = '#/home';
     location.reload();
   },
-  create(name, { copyServers = false } = {}) {
-    const id = 'p' + Date.now().toString(36);
+  // A new profile joins the Zenith account of the profile in use (pass account: '' to keep it on this device only)
+  create(name, { copyServers = false, account = profiles.byId(reg.active)?.account || '' } = {}) {
+    const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const data = { profile: { name, avatar: '' } };
     if (copyServers) data.groups = JSON.parse(JSON.stringify(settings.groups));
     store(DATA(id), JSON.stringify(data));
-    reg.list.push({ id, name, updated: Date.now() }); write();
+    reg.list.push({ id, name, updated: Date.now(), ...(account ? { account } : {}) }); write();
     return id;
   },
+  // Which Zenith account a profile belongs to ('' = only on this device)
+  owner: (id) => profiles.byId(id)?.account || '',
+  setOwner(id, account) { const p = profiles.byId(id); if (!p) return; if (account) p.account = account; else delete p.account; write(); },
 };
 // Keep the list's name in step with the name set in Settings
 on('servers', () => { const me = profiles.byId(reg.active); const n = settings.profile?.name || settings.servers?.jellyfin?.name || settings.servers?.kavita?.name || ''; if (me && me.name !== n) { me.name = n; me.updated = Date.now(); write(); } });
@@ -100,7 +114,8 @@ function addProfile(done) {
   const d = modal(`<h2>New profile</h2><form class="stack" data-new-profile style="display:grid;gap:12px">
     <label class="lab">Name<div class="field">${icon('user')}<input name="name" maxlength="40" required autocomplete="off" autocapitalize="words"></div></label>
     <label class="set-row" style="border:0;padding:0"><div><b>Use the same servers</b><small>Shares this profile's server sign-ins. Leave off so the new profile signs in with its own account and keeps its own watch history.</small></div><span class="switch"><input type="checkbox" name="copy"><span></span></span></label>
-    <button class="btn gold big">Create profile</button></form>`);
+    <button class="btn gold big">Create profile</button></form>
+    <div class="acc-links"><button class="btn" data-acc-add>${icon('user')} Sign in with a Zenith account</button></div>`);
   d.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = e.target.name.value.trim(); if (!name) return;
@@ -115,7 +130,7 @@ function editProfile(id, done) {
   const d = modal(`<h2>Edit profile</h2><form style="display:grid;gap:12px">
     <label class="lab">Name<div class="field">${icon('user')}<input name="name" maxlength="40" value="${esc(displayName(p))}" required autocomplete="off"></div></label>
     <p class="hint" style="margin:0">${active ? 'Change the picture in Settings, Profile.' : 'Switch to this profile to change its picture and servers.'}</p>
-    <div class="modal-actions">${active ? '' : '<button type="button" class="btn danger" data-del>Remove profile</button>'}<button class="btn gold">Save</button></div></form>`);
+    <div class="modal-actions"><button type="button" class="btn danger" data-del>Remove profile</button><button class="btn gold">Save</button></div></form>`);
   d.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = e.target.name.value.trim(); if (!name) return;
@@ -124,8 +139,12 @@ function editProfile(id, done) {
     else { const data = profiles.data(id); data.profile = { ...(data.profile || {}), name }; profiles.setData(id, data); }
     d.close(); done?.();
   });
-  d.querySelector('[data-del]')?.addEventListener('click', () => {
-    try { profiles.remove(id); d.close(); toast(`Removed ${p.name || 'profile'}`); done?.(); } catch (ex) { toast(ex.message, 'bad'); }
+  const del = d.querySelector('[data-del]');
+  del.addEventListener('click', () => {
+    // Second press confirms: the profile's servers, settings and picture are deleted on this device
+    if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Press again to remove'; return; }
+    const name = displayName(p);
+    try { profiles.remove(id); d.close(); toast(`Removed ${name}`); done?.(); } catch (ex) { toast(ex.message, 'bad'); delete del.dataset.sure; del.textContent = 'Remove profile'; }
   });
 }
 
