@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zenith account</title><meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4h24L12 26h16v2H4l16-22H4z' fill='%2319e3ff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#07080d;--panel:#0f1119;--panel2:#151824;--line:#232738;--ink:#eef1f8;--mute:#8c92a8;--acc:#19e3ff;--bad:#ff4d6d;--ok:#3ddc97;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+body{min-height:100vh;background:radial-gradient(1200px 600px at 80% -10%,#0d3a4a55,transparent),radial-gradient(900px 500px at -10% 110%,#2a0f4a44,transparent),var(--bg)}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+*{scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+.wrap{max-width:860px;margin:0 auto;padding:28px 20px 80px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:28px}header b{font:800 20px/1 system-ui;letter-spacing:.14em}header small{color:var(--mute);letter-spacing:.1em;font-size:11px;display:block;margin-top:3px}
+header .sp{flex:1}
+.logo{width:34px;height:34px;display:grid;place-items:center;background:var(--acc);color:#001;font:900 18px system-ui;clip-path:polygon(0 0,100% 0,100% 72%,72% 100%,0 100%)}
+h1{font:800 26px/1.2 system-ui;margin:0 0 6px;letter-spacing:.02em}h2{font:800 13px system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--acc);margin:34px 0 12px}
+p{margin:0 0 10px}.mute{color:var(--mute)}.small{font-size:13px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0;padding-top:0}.row:last-child{padding-bottom:0}
+.row .grow{flex:1;min-width:0}.row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic{width:40px;height:40px;flex:none;border-radius:10px;display:grid;place-items:center;background:#ffffff0d;border:1px solid var(--line);font-size:18px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#19e3ff1f;color:var(--acc);margin-left:6px;vertical-align:2px}
+.tag.off{background:#ffffff10;color:var(--mute)}
+button{font:700 12px system-ui;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;border:1px solid var(--line);background:#ffffff08;color:var(--ink);padding:10px 14px;border-radius:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);transition:background .15s,border-color .15s}
+button:hover{background:#ffffff14;border-color:#3a4058}button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);color:#001}button.pri:hover{filter:brightness(1.1)}
+button.bad{color:var(--bad);border-color:#ff4d6d55}button.bad:hover{background:#ff4d6d18}button.badfill{background:var(--bad);border-color:var(--bad);color:#fff}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:#c9cde0}
+.field{display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;border:1px solid var(--line);background:#0a0c13;border-radius:8px;transition:border-color .15s,box-shadow .15s}
+.field:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px #19e3ff26}
+.field input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;outline:none}
+.field svg{color:var(--mute);flex:none}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
+.signin{max-width:440px;margin:8vh auto 0}
+.signin button.pri{width:100%;margin-top:18px;height:48px;font-size:13px}
+.danger{border-color:#ff4d6d40;background:linear-gradient(180deg,#1a0e14,#120a0f)}
+.stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:10px}.stats div b{display:block;font:800 20px system-ui}.stats div span{color:var(--mute);font-size:12px}
+.modal{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:10}.modal.on{display:grid}
+.modal .card{max-width:480px;width:100%}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+.toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}
+.av{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
+footer{margin-top:40px;color:var(--mute);font-size:12px;text-align:center}
+@media (max-width:560px){.row{flex-wrap:wrap}.row>button{margin-left:54px}}
+</style></head><body>
+<div class="wrap">
+<header><div class="logo">Z</div><div><b>ZENITH</b><small>ACCOUNT</small></div><span class="sp"></span><button id="out" hidden>Sign out</button></header>
+
+<section id="vsign" class="signin" hidden>
+  <h1>Your Zenith account</h1><p class="mute">See what's connected to your account, sign devices out, or delete everything. Your password never leaves this device.</p>
+  <form id="sf" class="card" style="margin-top:20px">
+    <label for="em">Email</label><div class="field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input id="em" type="email" autocomplete="email" required></div>
+    <label for="pw">Password</label><div class="field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="pw" type="password" autocomplete="current-password" required></div>
+    <button class="pri" id="sgo">Sign in</button><div class="err" id="serr"></div>
+  </form>
+</section>
+
+<section id="vmain" hidden>
+  <h1 id="hello">Your account</h1><p class="mute" id="since"></p>
+
+  <h2>Apps and connections</h2>
+  <div class="card" id="capps"></div>
+
+  <h2>Signed-in devices</h2>
+  <div class="card" id="csess"></div>
+  <div style="display:flex;justify-content:flex-end"><button id="outall">Sign out everywhere else</button></div>
+
+  <h2>Delete account</h2>
+  <div class="card danger"><p><b>Delete your Zenith account and everything in it.</b></p>
+  <p class="mute small">This removes your account, your synced profiles and server sign-ins, and all your Catalogued lists, ratings, reviews, plays, characters and pictures. Every device gets signed out. It can't be undone, and nothing is kept.</p>
+  <div class="acts"><button class="bad" id="delbtn">Delete my account</button></div></div>
+  <footer>Your data is yours. Zenith never sells it, and deleting your account deletes it.</footer>
+</section>
+</div>
+
+<div class="modal" id="mdl"><div class="card"><h1 id="mt" style="font-size:20px"></h1><div id="mb" class="mute"></div><div class="err" id="merr"></div><div class="acts" id="ma"></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const ACC = 'https://accounts.glitchthekillah.com/v1', CAT = 'https://catalogued.glitchthekillah.com';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+let token = sessionStorage.getItem('zt') || '';
+const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
+async function call(base, path, opt = {}) {
+  const r = await fetch(base + path, { method: opt.method || 'GET', headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opt.body ? { 'content-type': 'application/json' } : {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && base === ACC && token) { signOutLocal(); throw new Error('You were signed out.'); }
+  if (!r.ok) { const e = new Error(d.error || 'Something went wrong. Try again.'); e.status = r.status; throw e; }
+  return d;
+}
+const acc = (p, o) => call(ACC, p, o), cat = (p, o) => call(CAT + '/api', p, o);
+const when = (t) => { if (!t) return ''; const s = Date.now() / 1000 - t; return s < 120 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)} days ago` : new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); };
+const date = (t) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+// The same sign-in the Zenith apps use: the password is turned into a key here and only that key's proof is sent
+async function signIn(email, password) {
+  const { salt } = await acc('/prelogin', { method: 'POST', body: { email } });
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: 310000 }, base, 512));
+  const r = await acc('/login', { method: 'POST', body: { email, auth: b64(bits.slice(0, 32)), device: 'Account portal (web)' } });
+  token = r.token; sessionStorage.setItem('zt', token);
+}
+function signOutLocal() { token = ''; sessionStorage.removeItem('zt'); show(); }
+
+function ask(title, html, buttons) {
+  return new Promise((res) => {
+    $('#mt').textContent = title; $('#mb').innerHTML = html; $('#merr').textContent = '';
+    $('#ma').innerHTML = buttons.map(([k, label, c]) => `<button data-k="${k}" class="${c || ''}">${label}</button>`).join('');
+    $('#mdl').classList.add('on');
+    $('#ma').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; res({ k: b.dataset.k, done: () => $('#mdl').classList.remove('on'), err: (t) => ($('#merr').textContent = t), btn: b }); };
+  });
+}
+$('#mdl').onclick = (e) => { if (e.target.id === 'mdl') $('#mdl').classList.remove('on'); };
+
+async function show() {
+  $('#out').hidden = !token; $('#vsign').hidden = !!token; $('#vmain').hidden = !token;
+  if (!token) { setTimeout(() => $('#em').focus(), 30); return; }
+  try {
+    const [me, ss, ct] = await Promise.all([acc('/me'), acc('/sessions'), cat('/portal').catch((e) => (e.status === 401 ? null : { error: e.message }))]);
+    $('#hello').textContent = me.email; $('#since').textContent = `Zenith account since ${date(me.created)}`;
+    renderApps(me, ct); renderSessions(ss);
+  } catch (e) { if (token) toast(e.message); }
+}
+
+function renderApps(me, ct) {
+  const rows = [];
+  rows.push(`<div class="row"><div class="ic">◆</div><div class="grow"><b>Zenith app <span class="tag ${me.vault ? '' : 'off'}">${me.vault ? 'Synced' : 'Nothing synced'}</span></b><span class="mute small">${me.vault ? `Profiles and server sign-ins, encrypted on your devices. Last synced ${when(me.vault.updated)}.` : 'Sign in on the Zenith app to sync your profiles and servers.'}</span></div></div>`);
+  if (ct?.error) rows.push(`<div class="row"><div class="ic">★</div><div class="grow"><b>Catalogued</b><span class="mute small">Couldn't reach Catalogued right now: ${esc(ct.error)}</span></div></div>`);
+  else if (!ct?.profile) rows.push(`<div class="row"><div class="ic">★</div><div class="grow"><b>Catalogued <span class="tag off">Not set up</span></b><span class="mute small">Rate and track anime, shows, movies, games, music and books. <a href="${CAT}" target="_blank" rel="noopener">Open Catalogued</a></span></div></div>`);
+  else {
+    rows.push(`<div class="row">${ct.profile.avatar ? `<img class="av" src="${esc(CAT + ct.profile.avatar)}" alt="">` : '<div class="ic">★</div>'}<div class="grow"><b>Catalogued <span class="tag">Connected</span></b><span class="mute small"><a href="${CAT}/u/${encodeURIComponent(ct.profile.handle)}" target="_blank" rel="noopener">@${esc(ct.profile.handle)}</a> · ${ct.entries} on lists · ${ct.ratings} ratings · ${ct.plays} plays</span></div><button class="bad" id="catdel">Delete Catalogued data</button></div>`);
+    rows.push(`<div class="row"><div class="ic">♨</div><div class="grow"><b>Steam <span class="tag ${ct.steam ? '' : 'off'}">${ct.steam ? 'Connected' : 'Not connected'}</span></b><span class="mute small">${ct.steam ? 'Your Steam library and hours played show on Catalogued.' : `Connect it from <a href="${CAT}/settings" target="_blank" rel="noopener">Catalogued settings</a>.`}</span></div>${ct.steam ? '<button id="steamx">Disconnect</button>' : ''}</div>`);
+    for (const d of ct.devices) rows.push(`<div class="row"><div class="ic">♪</div><div class="grow"><b>${esc(d.name || 'Play tracker')} <span class="tag">Play tracker</span></b><span class="mute small">${esc(d.kind || '')}${d.kind ? ' · ' : ''}${d.last_seen ? `last seen ${when(d.last_seen)}` : 'never used'}</span></div><button data-dev="${esc(d.id)}">Remove</button></div>`);
+  }
+  $('#capps').innerHTML = rows.join('');
+  const sx = $('#steamx'); if (sx) sx.onclick = async () => { const r = await ask('Disconnect Steam?', 'Catalogued stops syncing your Steam library. Games already on your lists stay there.', [['no', 'Cancel'], ['yes', 'Disconnect', 'pri']]); if (r.k !== 'yes') return r.done(); r.btn.disabled = true; try { await cat('/steam', { method: 'DELETE' }); r.done(); toast('Steam disconnected.'); show(); } catch (e) { r.err(e.message); r.btn.disabled = false; } };
+  document.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await cat('/devices/' + b.dataset.dev, { method: 'DELETE' }); toast('Tracker removed. It stops sending plays.'); show(); } catch (e) { toast(e.message); b.disabled = false; } }));
+  const cd = $('#catdel'); if (cd) cd.onclick = async () => {
+    const r = await ask('Delete your Catalogued data?', `Removes your Catalogued profile @${esc(ct.profile.handle)}, every list entry, rating, review, play, favourite character and picture, and signs out your play trackers. Your Zenith account stays.<label for="cdc">Type <b>DELETE</b> to confirm</label><div class="field"><input id="cdc" autocomplete="off"></div>`, [['no', 'Cancel'], ['yes', 'Delete Catalogued data', 'badfill']]);
+    if (r.k !== 'yes') return r.done();
+    if ($('#cdc').value.trim() !== 'DELETE') return r.err('Type DELETE to confirm.');
+    r.btn.disabled = true; try { await cat('/account', { method: 'DELETE' }); r.done(); toast('Your Catalogued data is gone.'); show(); } catch (e) { r.err(e.message); r.btn.disabled = false; }
+  };
+}
+
+function renderSessions(ss) {
+  $('#csess').innerHTML = ss.sessions.map((x) => { const cur = x.id === ss.current; return `<div class="row"><div class="ic">${/tv/i.test(x.device) ? '▭' : /android|phone|ios/i.test(x.device) ? '▯' : /web|catalogued|portal/i.test(x.device) ? '◎' : '▣'}</div><div class="grow"><b>${esc(x.device)}${cur ? ' <span class="tag">This browser</span>' : ''}</b><span class="mute small">Signed in ${when(x.created)} · active ${when(x.seen)}</span></div>${cur ? '' : `<button data-ses="${esc(x.id)}">Sign out</button>`}</div>`; }).join('') || '<p class="mute">No devices.</p>';
+  $('#outall').hidden = ss.sessions.length < 2;
+  document.querySelectorAll('[data-ses]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await acc('/sessions/' + b.dataset.ses, { method: 'DELETE' }); toast('Signed out.'); show(); } catch (e) { toast(e.message); b.disabled = false; } }));
+  $('#outall').onclick = async () => {
+    const r = await ask('Sign out everywhere else?', 'Every other device and app signed in to this account gets signed out. You stay signed in here.', [['no', 'Cancel'], ['yes', 'Sign them out', 'pri']]);
+    if (r.k !== 'yes') return r.done(); r.btn.disabled = true;
+    try { await Promise.all(ss.sessions.filter((x) => x.id !== ss.current).map((x) => acc('/sessions/' + x.id, { method: 'DELETE' }))); r.done(); toast('Everything else is signed out.'); show(); } catch (e) { r.err(e.message); r.btn.disabled = false; }
+  };
+}
+
+$('#delbtn').onclick = async () => {
+  const r = await ask('Delete your Zenith account?', `Your account, synced profiles and server sign-ins, and all your Catalogued data are deleted for good. Every device is signed out.<label for="dc">Type <b>DELETE</b> to confirm</label><div class="field"><input id="dc" autocomplete="off"></div>`, [['no', 'Keep my account'], ['yes', 'Delete everything', 'badfill']]);
+  if (r.k !== 'yes') return r.done();
+  if ($('#dc').value.trim() !== 'DELETE') return r.err('Type DELETE to confirm.');
+  r.btn.disabled = true; r.btn.textContent = 'Deleting…';
+  try {
+    await cat('/account', { method: 'DELETE' }).catch((e) => { if (e.status !== 401) throw new Error("Couldn't delete your Catalogued data, so nothing was deleted. Try again."); });
+    await acc('/account', { method: 'DELETE' });
+    r.done(); token = ''; sessionStorage.removeItem('zt');
+    $('#vmain').hidden = true; $('#out').hidden = true; $('#vsign').hidden = false;
+    $('#vsign').innerHTML = '<h1>Your account is deleted</h1><p class="mute">Everything is gone, and every device has been signed out. Thanks for trying Zenith.</p>';
+  } catch (e) { r.err(e.message); r.btn.disabled = false; r.btn.textContent = 'Delete everything'; }
+};
+
+$('#sf').onsubmit = async (e) => {
+  e.preventDefault(); const b = $('#sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('#serr').textContent = '';
+  try { await signIn($('#em').value.trim().toLowerCase(), $('#pw').value); $('#pw').value = ''; show(); }
+  catch (x) { $('#serr').textContent = x.message; } finally { b.disabled = false; b.textContent = 'Sign in'; }
+};
+$('#out').onclick = async () => { try { await acc('/sessions/current', { method: 'DELETE' }); } catch {} signOutLocal(); };
+show();
+</script></body></html>
