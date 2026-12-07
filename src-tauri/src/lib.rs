@@ -62,6 +62,20 @@ fn show_file(app: AppHandle, file: Option<String>) {
     #[cfg(mobile)]
     let _ = (app, file);
 }
+// Save a small text file (the account recovery code) in Downloads; returns where it went
+#[tauri::command]
+fn save_text(app: AppHandle, name: String, text: String) -> Result<String, String> {
+    use tauri::Manager;
+    if text.len() > 100_000 { return Err("Too big".into()); }
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let clean: String = name.chars().filter(|c| c.is_alphanumeric() || " ._-".contains(*c)).take(80).collect();
+    let (stem, ext) = clean.rsplit_once('.').map(|(a, b)| (a.to_string(), format!(".{b}"))).unwrap_or((clean.clone(), String::new()));
+    let mut path = dir.join(&clean);
+    let mut n = 2;
+    while path.exists() { path = dir.join(format!("{stem} ({n}){ext}")); n += 1; }
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
 #[tauri::command]
 fn download(app: AppHandle, job: download::Job) -> bool { tauri::async_runtime::spawn(download::run(app, job)); true }
 #[tauri::command]
@@ -223,7 +237,7 @@ pub fn run() {
         .manage(window::WinState(Default::default()))
         .manage(update::Pending::default())
         .manage(audio::Audio::default())
-        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated])
+        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated])
         .setup(|app| {
             let h = app.handle().clone();
             http::load(&h);

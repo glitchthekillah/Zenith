@@ -2,7 +2,7 @@
 // on the device, before upload; the account service only sees your email address and scrambled data.
 // Each profile belongs to at most one account, and an account only syncs its own profiles. Several accounts
 // can be signed in on one device (one per person), each bringing its own profiles.
-import { http, settings, save, modal, esc, icon, toast, render, emit, $ } from './core.js';
+import { http, settings, save, modal, esc, icon, toast, render, emit, $, desktop } from './core.js';
 import { profiles } from './profiles.js';
 import { avatarKey, getAvatar, putAvatar } from './avatar.js';
 
@@ -62,13 +62,43 @@ function remoteId(acc, localId) {
   acc.ids[localId in acc.ids ? newId() : localId] = localId;
   return Object.keys(acc.ids).find((r) => acc.ids[r] === localId);
 }
+// The account's copy of each picture, from the last pull (kept in memory only)
+const remotePics = new Map();
+// A picture that came down as a data: URL (fetch() can't read those here: the app's security policy blocks it)
+const dataUrlBlob = (u) => { const [head, body] = u.split(','); return new Blob([unb64(body)], { type: (head.match(/data:([^;]+)/) || [])[1] || 'image/webp' }); };
+// The first frame, at most 512 px on its long side. The crop is stored as fractions, so it still fits.
+const stillCache = new Map();
+async function stillFrame(blob) {
+  const key = blob.size + ':' + blob.type;
+  if (stillCache.has(key)) return stillCache.get(key);
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    let out = null;
+    // Step down until it fits: most pictures are well under the limit at the first size
+    for (const [side, q] of [[512, 0.85], [384, 0.75], [256, 0.65], [160, 0.6]]) {
+      const s = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      out = await new Promise((r) => c.toBlob(r, 'image/webp', q));
+      if (out && out.size < 300_000) break;
+    }
+    stillCache.set(key, out); return out;
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
 async function snapshot(acc) {
   save();
   const list = [];
   for (const p of owned(acc)) {
     const data = profiles.data(p.id);
     let avatar = '';
-    try { const blob = await getAvatar(avatarKey(p.id)); if (blob && blob.size < 400_000) avatar = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); } catch {}
+    try {
+      let blob = await getAvatar(avatarKey(p.id));
+      if (blob && blob.size >= 400_000) blob = await stillFrame(blob); // too big to sync (big GIFs): send a still of it
+      if (blob && blob.size < 400_000) avatar = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+    } catch {}
+    // No picture here but the profile has one: keep the account's copy instead of wiping it
+    if (!avatar && data.profile?.avatar) avatar = remotePics.get(acc.email + ':' + remoteId(acc, p.id)) || '';
     list.push({ id: remoteId(acc, p.id), name: p.name, updated: p.updated || 0, data, avatar });
   }
   return { v: 1, profiles: list, removed: acc.removed || [] };
@@ -86,6 +116,8 @@ async function push(acc = current()) {
     catch (e) { if (e.status === 409) { if ((await pull(acc)).activeChanged) reloadSoon(); return; } throw e; }
     acc.print = print; acc.synced = Date.now();
     acc.prints = Object.fromEntries(snap.profiles.map((p) => [p.id, fingerprint(p.data)]));
+    // What this device sent is already here (a big GIF stays animated here even though a still went up)
+    acc.pics = Object.fromEntries(snap.profiles.filter((p) => p.avatar).map((p) => [p.id, p.avatar.length + ':' + p.avatar.slice(-40)]));
     keep();
   } catch (e) { if (e.status === 401) signedOutRemotely(acc); }
   finally { pushing.delete(acc.email); }
@@ -124,8 +156,14 @@ async function pull(acc) {
       profiles.upsert({ id, name: p.name, updated: p.updated, account: acc.email });
       profiles.setData(id, p.data);
       if (id === profiles.active()) out.activeChanged = true;
-      if (p.avatar) { try { await putAvatar(await (await fetch(p.avatar)).blob(), avatarKey(id)); } catch {} }
     } else if (local.account !== acc.email) profiles.setOwner(id, acc.email);
+    // The picture syncs on its own: a new one comes down even when nothing else in the profile changed
+    const sig = p.avatar ? p.avatar.length + ':' + p.avatar.slice(-40) : '';
+    if (p.avatar) remotePics.set(acc.email + ':' + p.id, p.avatar);
+    acc.pics ||= {};
+    if (sig && acc.pics[p.id] !== sig && (!local || !changedHere)) {
+      try { await putAvatar(dataUrlBlob(p.avatar), avatarKey(id)); acc.pics[p.id] = sig; if (id === profiles.active()) out.activeChanged = true; } catch {}
+    }
     synced[p.id] = fingerprint(profiles.data(id));
     out.ids.push(id);
   }
@@ -335,26 +373,36 @@ export function accountDialog(mode = 'in', { add = false } = {}) {
 }
 function showRecovery(code) {
   const d = modal(`<h2>Save your recovery code</h2><p>If you forget your password, this code is the only way back into your account. Write it down or keep it in a password manager. It won't be shown again.</p>
-    <p class="recovery-code">${esc(code)}</p><div class="modal-actions"><button class="btn" data-copy>Copy</button><button class="btn" data-download>${icon('download')} Download</button><button class="btn gold" data-close>I saved it</button></div>`, { onClose: () => { emit('servers'); render(); } });
+    <p class="recovery-code">${esc(code)}</p><div class="modal-actions"><button class="btn" data-copy>Copy</button><button class="btn" data-download>${icon('download')} Download</button><button class="btn gold" data-close>I saved it</button></div><p class="dl-status hint" role="status" style="margin:10px 0 0"></p>`, { onClose: () => { emit('servers'); render(); } });
   d.querySelector('[data-copy]').onclick = () => navigator.clipboard?.writeText(code).then(() => toast('Copied', 'ok'));
-  d.querySelector('[data-download]').onclick = () => downloadRecovery(code);
+  d.querySelector('[data-download]').onclick = () => downloadRecovery(code, d);
 }
 // Save the code as a small text file: Downloads on Android, the browser's or app's save on computers
-function downloadRecovery(code) {
+// The result shows inside the code's own window (a toast would sit behind it)
+async function downloadRecovery(code, d) {
   const email = current()?.email || Object.keys(db.accounts).at(-1) || '';
   const text = `Zenith account recovery code\n\nAccount: ${email}\nRecovery code: ${code}\nMade: ${new Date().toLocaleString()}\n\nKeep this somewhere safe. It resets your password if you forget it.\nMaking a new code in Settings, Profile stops this one working.\n`;
   const name = 'Zenith recovery code.txt';
+  const status = d.querySelector('.dl-status');
+  const say = (html, ok = true) => { status.innerHTML = html; status.style.color = ok ? 'var(--green, #4ade80)' : 'var(--red, #f87171)'; };
   const android = globalThis.ZenithAndroid;
   if (android?.saveText) {
     const r = android.saveText(name, text);
-    toast(r === 'saved' ? `Saved to Downloads as "${name}"` : r === 'shared' ? 'Choose where to save it' : "Couldn't save it. Copy it instead.", r === 'failed' ? 'bad' : 'ok');
+    return say(r === 'saved' ? `${icon('check')} Saved to your phone's <b>Downloads</b> folder as <b>${name}</b>.` : r === 'shared' ? 'Pick where to save it in the menu that opened.' : "Couldn't save it. Use Copy instead.", r !== 'failed');
+  }
+  if (desktop?.saveText) {
+    try {
+      const path = await desktop.saveText(name, text);
+      say(`${icon('check')} Saved to <b>${esc(path)}</b> <button class="btn small" data-show-file>Show in folder</button>`);
+      status.querySelector('[data-show-file]').onclick = () => desktop.showFile(path);
+    } catch (e) { say(`Couldn't save it (${esc(String(e))}). Use Copy instead.`, false); }
     return;
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Downloaded', 'ok');
+  say(`${icon('check')} Downloaded as <b>${name}</b> to your browser's downloads folder.`);
 }
 function tvDialog(opts) {
   const d = modal(`<h2>Sign in with your phone</h2><p>On a phone or computer signed in to Zenith, open <b>Settings, Profile, Sign in a TV</b> and enter this code:</p><p class="pair-code">······</p><p class="err"></p>`);
@@ -439,3 +487,4 @@ if (accounts().length) {
   setInterval(() => { if (!document.body.classList.contains('playing')) accounts().forEach((a) => push(a)); }, 30_000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') accounts().forEach((a) => push(a)); });
 }
+

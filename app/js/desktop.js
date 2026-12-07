@@ -31,6 +31,7 @@
     win: (action, arg) => invoke('win', { action, arg: arg ?? null }),
     open: (url) => invoke('open', { url }),
     showFile: (file) => invoke('show_file', { file: file || null }),
+  saveText: (name, text) => invoke('save_text', { name, text }),
     download: (job) => invoke('download', { job }),
     cancelDownload: (id) => invoke('download_cancel', { id }),
     notify: (title, body) => invoke('notify_cmd', { title: String(title), body: body == null ? null : String(body) }),

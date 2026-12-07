@@ -21,7 +21,7 @@ export async function loadAvatar() {
   try {
     const p = settings.profile;
     // Pictures saved by the earlier version lived in settings; move them over
-    if (p.avatar?.startsWith('data:')) { await put(await (await fetch(p.avatar)).blob()); p.avatar = 'local'; p.crop = null; save(); }
+    if (p.avatar?.startsWith('data:')) { const [h, b64] = p.avatar.split(','); await put(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: (h.match(/data:([^;]+)/) || [])[1] || 'image/png' })); p.avatar = 'local'; p.crop = null; save(); }
     const blob = p.avatar ? await get() : null;
     if (url) URL.revokeObjectURL(url);
     url = blob ? URL.createObjectURL(blob) : '';
