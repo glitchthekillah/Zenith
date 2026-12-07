@@ -1368,3 +1368,12 @@ body.tv .welcome-opt:focus-visible { background:var(--glass2) !important; color:
 .login-card .welcome-opt b { font-size:16px; }
 .login-card .welcome-opt small { font-size:14px; margin-top:2px; }
 .login-card .welcome-tip span { line-height:1.4; }
+
+/* Readability over the moving background (same fix as Catalogued): panels are dark frosted glass instead of 5% white,
+   and headings get a soft dark halo. Light mode and the other styles keep their own values. */
+:root:not([data-theme=light]){--glass:rgba(13,11,21,.74);--glass2:rgba(26,22,38,.82)}
+:where(:root:not([data-theme=light])) :where(h1,h2,h3,.sec-h,.set-h,.lbl){text-shadow:0 1px 12px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.6)}
+/* Custom scrollbars everywhere: slim, no arrows, theme colours. Rows that hide theirs (scrollbar-width:none) stay hidden. */
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+*:hover{scrollbar-color:rgba(var(--amber-rgb),.7) transparent}
+:root[data-theme=light] *{scrollbar-color:rgba(20,15,40,.25) transparent}
