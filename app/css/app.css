@@ -1377,3 +1377,5 @@ body.tv .welcome-opt:focus-visible { background:var(--glass2) !important; color:
 *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 *:hover{scrollbar-color:rgba(var(--amber-rgb),.7) transparent}
 :root[data-theme=light] *{scrollbar-color:rgba(20,15,40,.25) transparent}
+
+.field :is(input,select,textarea):focus-visible{outline:none}

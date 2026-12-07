@@ -324,3 +324,8 @@
 
 :root[data-style=marathon]{--amber-rgb:var(--m-acc-rgb,200,255,30);--pink-rgb:var(--m-acc-rgb,200,255,30)}
 :root[data-style=marathon][data-theme=light]{--amber-rgb:77,107,0;--pink-rgb:77,107,0}
+
+/* text fields: the box lights up, the input inside gets no second offset ring */
+:root[data-style=marathon] .field :is(input,select,textarea):focus-visible{outline:none}
+:root[data-style=marathon] .field:focus-within{border-color:var(--m-acc);box-shadow:0 0 0 1px var(--m-acc)}
+:root[data-style=marathon] .top .field:focus-within{box-shadow:none}
