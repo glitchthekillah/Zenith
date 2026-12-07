@@ -60,6 +60,10 @@ export default {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     try {
       if (path === '/v1/health') return json({ ok: true });
+      // Lets Android open QR sign-in links (https://accounts.../pair#...) straight in the Zenith app
+      if (path === '/.well-known/assetlinks.json') return new Response(JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.glitch.zenith', sha256_cert_fingerprints: ['59:C8:18:9C:A5:5A:7E:93:FC:EB:44:8C:E0:78:A9:60:D9:F7:24:09:6A:FF:16:58:A2:15:98:FE:CA:FE:42:00'] } }]), { headers: { 'content-type': 'application/json' } });
+      // A QR link opened in a browser instead of the app (the sign-in details after # never reach this server)
+      if (path === '/pair') return new Response(`<!doctype html><meta name="viewport" content="width=device-width"><title>Zenith sign-in</title><body style="font:16px system-ui;background:#0b0b12;color:#eee;padding:28px;max-width:440px;margin:auto"><h2>Open this in Zenith</h2><p>Install or update the Zenith app (0.2.30 or newer), then scan the code again with your camera.</p><p><a id="o" style="color:#f5b041" href="#">Open in Zenith</a></p><script>document.getElementById('o').href='intent://accounts.glitchthekillah.com/pair?'+location.hash.slice(1)+'#Intent;scheme=https;package=com.glitch.zenith;end';</script>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
       // Step 1 of signing in: the salt for this email (or a convincing fake one)
       if (path === '/v1/prelogin' && req.method === 'POST') {
@@ -180,6 +184,17 @@ export default {
           db.prepare('UPDATE users SET kdf_salt = ?, auth_hash = ?, auth_salt = ?, wrapped_key = ? WHERE id = ?').bind(body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, s.user_id),
           db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').bind(s.user_id, s.id),
         ]);
+        return json({ ok: true });
+      }
+
+      // New recovery code (the password proves it's you; the old code stops working)
+      if (path === '/v1/recovery' && req.method === 'POST') {
+        const u = await db.prepare('SELECT auth_hash, auth_salt FROM users WHERE id = ?').bind(s.user_id).first();
+        if (!field(body.currentAuth) || !same(await sha(body.currentAuth + u.auth_salt), u.auth_hash)) return fail(401, 'Your password is wrong.');
+        if (!['recoveryAuth', 'recoverySalt', 'recoveryWrapped'].every((k) => field(body[k]))) return fail(400, 'Bad request.');
+        const recSalt = random(16);
+        await db.prepare('UPDATE users SET recovery_hash = ?, recovery_salt = ?, recovery_wrapped = ? WHERE id = ?')
+          .bind(await sha(body.recoveryAuth + recSalt), `${body.recoverySalt}|${recSalt}`, body.recoveryWrapped, s.user_id).run();
         return json({ ok: true });
       }
 

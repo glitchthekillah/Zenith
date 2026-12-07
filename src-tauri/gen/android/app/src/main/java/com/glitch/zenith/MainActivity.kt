@@ -69,6 +69,20 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(Updater(), "ZenithAndroid")
   }
 
+  // QR sign-in: a scanned https://accounts.glitchthekillah.com/pair link opens the app; the page picks it up
+  // with ZenithAndroid.takeLink() on start, or is told right away if the app was already open.
+  @Volatile private var signInLink: String? = null
+  private fun keepLink(i: Intent?) {
+    val d = i?.data ?: return
+    if (i.action == Intent.ACTION_VIEW && d.scheme == "https" && d.host == "accounts.glitchthekillah.com" && d.path == "/pair") signInLink = d.toString()
+  }
+  override fun onPostCreate(savedInstanceState: Bundle?) { super.onPostCreate(savedInstanceState); keepLink(intent) }
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    keepLink(intent)
+    mainWebView?.evaluateJavascript("window.__zenithPairLink&&window.__zenithPairLink()", null)
+  }
+
   // Hands a downloaded update (an APK in the app's cache) to Android's installer
   inner class Updater {
     @JavascriptInterface
@@ -80,6 +94,31 @@ class MainActivity : TauriActivity() {
     fun webLogin(url: String, nonce: String) {
       if (!nonce.matches(Regex("^[a-f0-9]{32}$"))) return
       runOnUiThread { openWebLogin(url, nonce) }
+    }
+
+    @JavascriptInterface
+    fun takeLink(): String { val l = signInLink ?: ""; signInLink = null; return l }
+
+    // Save a small text file (e.g. the account recovery code) to Downloads. Older Android: open the share sheet instead.
+    @JavascriptInterface
+    fun saveText(name: String, text: String): String {
+      val safe = name.replace(Regex("[^A-Za-z0-9 ._-]"), "").ifBlank { "zenith.txt" }.take(80)
+      if (text.length > 100_000) return "failed"
+      return try {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+          val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+          }
+          val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return "failed"
+          contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+          "saved"
+        } else {
+          runOnUiThread { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), safe)) }
+          "shared"
+        }
+      } catch (e: Exception) { "failed" }
     }
 
     @JavascriptInterface

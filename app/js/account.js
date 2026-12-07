@@ -194,6 +194,14 @@ async function changePassword(acc, cur, next) {
   const salt = b64(rand(16)), k = await derive(next, salt);
   await call(acc, '/password', { method: 'POST', body: { currentAuth: ck.auth, salt, auth: k.auth, wrapped: await seal(k.key, unb64(acc.vaultKey)) } });
 }
+// A fresh recovery code: needs the password, and the old code stops working
+async function newRecovery(acc, password) {
+  const { salt } = await call(null, '/prelogin', { method: 'POST', body: { email: acc.email } });
+  const ck = await derive(password, salt);
+  const code = recoveryCode(), recSalt = b64(rand(16)), rk = await derive(code.replace(/-/g, ''), recSalt, 120000);
+  await call(acc, '/recovery', { method: 'POST', body: { currentAuth: ck.auth, recoveryAuth: rk.auth, recoverySalt: recSalt, recoveryWrapped: await seal(rk.key, unb64(acc.vaultKey)) } });
+  return code;
+}
 // Signing out takes the account's profiles off this device (they stay safe in the account)
 async function signOut(acc) {
   await push(acc).catch(() => {});
@@ -242,6 +250,57 @@ async function approveTv(code) {
   await call(acc, `/pair/${code}`, { method: 'POST', body: { payload, device: 'TV' } });
 }
 
+// ── QR sign-in for a phone: this signed-in device approves a one-time pairing right away and shows it as a
+// link. The part after # (code, secret, key) never reaches the server; the link works once, for 10 minutes. ──
+const PAIR_URL = 'https://accounts.glitchthekillah.com/pair';
+async function qrLink(acc) {
+  const secret = b64(rand(24)), raw = rand(32);
+  const { code } = await call(null, '/pair/start', { method: 'POST', body: { publicKey: b64(rand(65)), secretHash: await sha(secret) } });
+  await push(acc);
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const payload = btoa(JSON.stringify({ qr: 1, data: await seal(key, enc.encode(JSON.stringify({ email: acc.email, vaultKey: acc.vaultKey }))) }));
+  await call(acc, `/pair/${code}`, { method: 'POST', body: { payload, device: 'Phone (QR)' } });
+  return `${PAIR_URL}#c=${code}&s=${encodeURIComponent(secret)}&k=${encodeURIComponent(b64(raw))}`;
+}
+async function qrRedeem(link) {
+  const u = new URL(link), q = new URLSearchParams(u.hash.slice(1) || u.search.slice(1));
+  const code = q.get('c'), secret = q.get('s'), k = q.get('k');
+  if (!code || !secret || !k) throw new Error("That QR code isn't a Zenith sign-in code.");
+  const r = await call(null, `/pair/${code}/poll`, { method: 'POST', body: { secret } });
+  if (r.waiting) throw new Error('That QR code was not approved. Make a new one on your computer.');
+  const box = JSON.parse(atob(r.payload));
+  const key = await crypto.subtle.importKey('raw', unb64(k), 'AES-GCM', false, ['decrypt']);
+  const inner = JSON.parse(dec.decode(await open(key, box.data)));
+  await attach({ email: inner.email, token: r.token, vaultKey: inner.vaultKey, version: 0, prints: {}, removed: [], ids: {} });
+}
+const loadQr = () => (window.qrcode ? Promise.resolve() : new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = ok; s.onerror = () => bad(new Error("Couldn't load the QR code maker.")); document.head.append(s); }));
+function qrDialog() {
+  const acc = current();
+  const d = modal(`<h2>Sign in a phone</h2><p class="hint">Open your phone's camera and point it at this code. Zenith opens and signs in to <b>${esc(acc.email)}</b>. The code works once, for 10 minutes.</p><div class="qr-box" style="display:grid;place-items:center;min-height:260px"><span class="hint">Making a code...</span></div><p class="err"></p><div class="modal-actions"><button class="btn" data-qr-new>${icon('refresh')} New code</button><button class="btn gold" data-close>Done</button></div>`);
+  let timer;
+  const make = async () => {
+    clearTimeout(timer); d.querySelector('.err').textContent = '';
+    const box = d.querySelector('.qr-box'); box.innerHTML = '<span class="hint">Making a code...</span>';
+    try {
+      const [link] = await Promise.all([qrLink(acc), loadQr()]);
+      const qr = window.qrcode(0, 'M'); qr.addData(link); qr.make();
+      box.innerHTML = `<div style="background:#fff;padding:14px;border-radius:14px;width:min(300px,70vw)">${qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}</div>`;
+      timer = setTimeout(() => { if (d.isConnected) box.innerHTML = '<span class="hint">This code expired. Press New code.</span>'; }, 590_000);
+    } catch (e) { box.innerHTML = ''; d.querySelector('.err').textContent = e.message; }
+  };
+  d.querySelector('[data-qr-new]').onclick = make;
+  d.addEventListener('close', () => clearTimeout(timer));
+  make();
+}
+// A scanned QR link opened the app (Android): sign in with it
+window.__zenithPairLink = async () => {
+  const link = globalThis.ZenithAndroid?.takeLink?.(); if (!link) return;
+  const d = modal('<h2>Signing in...</h2><p class="hint">Using the code from your computer.</p><p class="err"></p>');
+  try { await qrRedeem(link); d.close(); finish('Signed in. Your profiles are here.'); }
+  catch (e) { d.querySelector('h2').textContent = "Couldn't sign in"; d.querySelector('.err').textContent = e.message; }
+};
+setTimeout(() => window.__zenithPairLink(), 900);
+
 // ── Screens ──
 const busy = async (form, label, fn) => {
   const btn = form.querySelector('button.gold'), err = form.querySelector('.err'), was = btn?.textContent;
@@ -276,8 +335,26 @@ export function accountDialog(mode = 'in', { add = false } = {}) {
 }
 function showRecovery(code) {
   const d = modal(`<h2>Save your recovery code</h2><p>If you forget your password, this code is the only way back into your account. Write it down or keep it in a password manager. It won't be shown again.</p>
-    <p class="recovery-code">${esc(code)}</p><div class="modal-actions"><button class="btn" data-copy>Copy</button><button class="btn gold" data-close>I saved it</button></div>`, { onClose: () => { emit('servers'); render(); } });
+    <p class="recovery-code">${esc(code)}</p><div class="modal-actions"><button class="btn" data-copy>Copy</button><button class="btn" data-download>${icon('download')} Download</button><button class="btn gold" data-close>I saved it</button></div>`, { onClose: () => { emit('servers'); render(); } });
   d.querySelector('[data-copy]').onclick = () => navigator.clipboard?.writeText(code).then(() => toast('Copied', 'ok'));
+  d.querySelector('[data-download]').onclick = () => downloadRecovery(code);
+}
+// Save the code as a small text file: Downloads on Android, the browser's or app's save on computers
+function downloadRecovery(code) {
+  const email = current()?.email || Object.keys(db.accounts).at(-1) || '';
+  const text = `Zenith account recovery code\n\nAccount: ${email}\nRecovery code: ${code}\nMade: ${new Date().toLocaleString()}\n\nKeep this somewhere safe. It resets your password if you forget it.\nMaking a new code in Settings, Profile stops this one working.\n`;
+  const name = 'Zenith recovery code.txt';
+  const android = globalThis.ZenithAndroid;
+  if (android?.saveText) {
+    const r = android.saveText(name, text);
+    toast(r === 'saved' ? `Saved to Downloads as "${name}"` : r === 'shared' ? 'Choose where to save it' : "Couldn't save it. Copy it instead.", r === 'failed' ? 'bad' : 'ok');
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Downloaded', 'ok');
 }
 function tvDialog(opts) {
   const d = modal(`<h2>Sign in with your phone</h2><p>On a phone or computer signed in to Zenith, open <b>Settings, Profile, Sign in a TV</b> and enter this code:</p><p class="pair-code">······</p><p class="err"></p>`);
@@ -308,6 +385,11 @@ function passwordDialog() {
   d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); busy(e.target, 'Changing...', async () => { await changePassword(acc, e.target.cur.value, e.target.next.value); d.close(); toast('Password changed. Other devices were signed out.', 'ok'); }); });
 }
 
+function recoveryDialog() {
+  const acc = current();
+  const d = modal(`<h2>New recovery code</h2><p class="hint">Your old recovery code stops working. Enter your password to make a new one.</p><form style="display:grid;gap:12px"><label class="lab">Password<div class="field">${icon('lock')}<input name="pw" type="password" autocomplete="current-password" required></div></label><p class="err"></p><button class="btn gold big">Make new code</button></form>`);
+  d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); busy(e.target, 'Making...', async () => { const code = await newRecovery(acc, e.target.pw.value); d.close(); showRecovery(code); }); });
+}
 // The Account card in Settings, Profile: the account this profile belongs to
 export function accountPanel() {
   const tv = document.body.classList.contains('tv');
@@ -317,18 +399,20 @@ export function accountPanel() {
   if (!acc) return `<div class="set-group"><h3>Zenith account</h3><div class="set-card"><div class="set-row"><div><b>Use this profile on all your devices</b><small>Sign in and this profile, its picture, servers and settings show up on your phone, TV and computer. Server sign-ins are encrypted on your device first. Other profiles here aren't affected.</small>${also}</div></div>
     <div class="set-row" style="gap:8px;flex-wrap:wrap"><button class="btn gold" data-acc-open="in">Sign in</button><button class="btn" data-acc-open="up">Create account</button>${tv ? '<button class="btn" data-acc-open="tv">Sign in with your phone</button>' : ''}</div></div></div>`;
   return `<div class="set-group"><h3>Zenith account</h3><div class="set-card"><div class="set-row"><div><b>${esc(acc.email)}</b><small>${acc.synced ? `Synced ${new Date(acc.synced).toLocaleString()}` : 'Syncing...'}</small>${also}</div><button class="btn small" data-acc-sync>${icon('refresh')} Sync now</button></div>
-    <div class="set-row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-acc-approve>${icon('tv')} Sign in a TV</button><button class="btn" data-acc-devices>Devices</button><button class="btn" data-acc-password>Change password</button><button class="btn danger" data-acc-signout>Sign out</button></div></div></div>`;
+    <div class="set-row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-acc-qr>${icon('phone')} Sign in a phone</button><button class="btn" data-acc-approve>${icon('tv')} Sign in a TV</button><button class="btn" data-acc-devices>Devices</button><button class="btn" data-acc-password>Change password</button><button class="btn" data-acc-recovery>New recovery code</button><button class="btn danger" data-acc-signout>Sign out</button></div></div></div>`;
 }
 document.addEventListener('click', async (e) => {
   // "Sign in with a Zenith account" in Add profile
   if (e.target.closest('[data-acc-add]')) { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); accountDialog('in', { add: true }); return; }
-  const t = e.target.closest('[data-acc-open],[data-acc-sync],[data-acc-approve],[data-acc-devices],[data-acc-password],[data-acc-signout]');
+  const t = e.target.closest('[data-acc-open],[data-acc-sync],[data-acc-approve],[data-acc-devices],[data-acc-password],[data-acc-recovery],[data-acc-qr],[data-acc-signout]');
   if (!t || t.closest('dialog')) return;
   if (t.dataset.accOpen) accountDialog(t.dataset.accOpen);
   else if ('accSync' in t.dataset) { t.disabled = true; if ((await pull(current())).activeChanged) { reloadSoon(); return; } await push(current()); toast('Synced', 'ok'); render(); }
   else if ('accApprove' in t.dataset) approveDialog();
   else if ('accDevices' in t.dataset) devicesDialog();
   else if ('accPassword' in t.dataset) passwordDialog();
+  else if ('accRecovery' in t.dataset) recoveryDialog();
+  else if ('accQr' in t.dataset) qrDialog();
   else if ('accSignout' in t.dataset) {
     const acc = current(); if (!acc) return;
     if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = `Press again: removes ${acc.email}'s profiles from this device`; return; }
