@@ -70,7 +70,7 @@ export const PRODUCTS = [
   },
 ];
 
-const SIZE = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : (n / 1e6).toFixed(0) + ' MB';
+const SIZE = (n) => !n ? null : n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : (n / 1e6).toFixed(0) + ' MB';
 
 // Latest release of a public repo, cached at the edge for 15 minutes (no database writes)
 async function latest(repo, env, ctx) {
@@ -95,11 +95,12 @@ async function fromPages(repo) {
   if (!tag) return null;
   const html = await (await fetch(`https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers: ua })).text();
   const assets = [];
-  const re = /href="(\/[^"]+\/releases\/download\/[^"]+)"[\s\S]*?(?:<span[^>]*>\s*([\d.]+ [KMG]B)\s*<\/span>)?/g;
+  const re = /href="(\/[^"]+\/releases\/download\/[^"]+)"/g;
   for (let m; (m = re.exec(html));) {
     const url = 'https://github.com' + m[1], name = decodeURIComponent(m[1].split('/').pop());
     if (assets.some((a) => a.name === name)) continue;
-    const sz = m[2] ? parseFloat(m[2]) * ({ KB: 1e3, MB: 1e6, GB: 1e9 }[m[2].split(' ')[1]]) : 0;
+    const near = html.slice(m.index, m.index + 1500).match(/>\s*([\d.]+) (KB|MB|GB)\s*</);
+    const sz = near ? parseFloat(near[1]) * { KB: 1e3, MB: 1e6, GB: 1e9 }[near[2]] : 0;
     assets.push({ name, url, size: sz });
   }
   let notes = '', published = null;
