@@ -709,6 +709,21 @@ async function albumMenu(x, y, href) {
 }
 function trackMenu(btn) { const r = btn.getBoundingClientRect(), t = known.get(btn.dataset.trkMenu); if (t) songMenu(r.left - 180, r.bottom + 4, t, btn.closest('.trk')); }
 document.addEventListener('contextmenu', (e) => {
+  // Queue rows: remove, play now, add to a playlist, go to the album
+  const q = e.target.closest('[data-qman],[data-qpos],[data-qrec]');
+  if (q && q.closest('#mus-np,.q-modal,#np-view')) {
+    e.preventDefault();
+    const man = q.dataset.qman, pos = q.dataset.qpos, rec = q.dataset.qrec;
+    const t = man != null ? player.manual[+man] : pos != null ? player.queue[player.order[+pos]] : player.recent[+rec]; if (!t) return;
+    known.set(t.Id, t); refreshPlaylists();
+    const items = [['Play now', 'play', () => queueClick({ target: q, stopPropagation() {} })]];
+    if (man != null) items.push(['Remove from queue', 'x', () => { player.manual.splice(+man, 1); resched(); }]);
+    else if (pos != null) items.push(['Remove from queue', 'x', () => { if (+pos > player.pos) player.order.splice(+pos, 1); resched(); }], ['Play next', 'nextep', () => { if (+pos > player.pos) player.order.splice(+pos, 1); addNext([t], true); }]);
+    else items.push(['Add to queue', 'list', () => queueAdd([t])]);
+    items.push(['Add to playlist', 'plus', null, playlistItems([t.Id])]);
+    if (t.AlbumId && !t._local) items.push('-', ['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}`)]);
+    popMenu(e.clientX, e.clientY, items); return;
+  }
   const row = e.target.closest('.trk[data-tid]');
   if (row) { const t = known.get(row.dataset.tid); if (t) { e.preventDefault(); songMenu(e.clientX, e.clientY, t, row); } return; }
   const card = e.target.closest('a.card[href^="#/album/"], a.card[href^="#/lalbum/"], a.card[href^="#/playlist/"]');

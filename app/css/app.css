@@ -1613,3 +1613,4 @@ body.mus-playing .trk.on:hover .trk-n .hpause{display:block}
 @media (prefers-reduced-motion:reduce){.eqb b{animation:none;height:70%}}
 .trk.on .trk-t b{color:var(--amber)}
 body.has-music #toasts{bottom:112px}body.has-music .toast{padding:8px 14px;font-size:13.5px}
+#mus-np .lib-row{min-width:0;overflow:hidden}#mus-np .lib-row>span{min-width:0;flex:1}#mus-np .lib-row b,#mus-np .lib-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mus-np .np-row small{display:block}
