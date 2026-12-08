@@ -2,7 +2,9 @@
 // for the app (some older TVs and Android 7 devices), say so plainly instead of stopping on a blank screen.
 (function () {
   var ok = true;
-  try { new Function('var a = {}; return a?.b ?? (async () => 1)'); } catch (e) { ok = false; }
+  // Feature checks, not eval: the app's security policy blocks eval, which made this misfire on every device.
+  // String.replaceAll and Promise.allSettled arrived with Chrome 85, after the newer syntax the app uses.
+  ok = typeof ''.replaceAll === 'function' && typeof Promise.allSettled === 'function';
   if (ok) return;
   var ua = navigator.userAgent, m = ua.match(/Chrome\/(\d+)/), ver = m ? 'Chrome ' + m[1] : 'unknown';
   window.ZENITH_TOO_OLD = true;
