@@ -21,25 +21,33 @@ import { watch as watchBlurhash } from './blurhash.js';
 applyStyle(); applyTheme(); applySky(); applyAccent();
 watchBlurhash();
 document.body.classList.toggle('calm', settings.app.liveSky === false);
-// Some machines (Linux with NVIDIA's driver, older laptops) can't keep up with the glassy blur and the moving sky.
-// Watch the frame rate for a while: if it stays low, switch to lighter effects, and stop the sky moving if that
-// isn't enough. Remembered on this device; Settings > Look turns the sky back on.
+// Some machines (Linux with NVIDIA's driver, older laptops) can't keep up with the glass blur and the moving sky.
+// Zenith watches its frame rate for a couple of minutes: if it stays under 40 frames a second it switches to
+// lighter effects, and pauses the moving background if that still isn't enough. Each time it says why and how to
+// undo it. Switching lighter effects off yourself in Settings > Look means it never does this again.
 {
-  try { if (localStorage.getItem('zenith-lowfx') === '1') document.body.classList.add('lowfx'); } catch {}
+  document.body.classList.toggle('lowfx', !!settings.app.lowfx);
   let frames = 0, t0 = 0, bad = 0, checks = 0;
   const busy = () => document.hidden || !document.hasFocus() || document.body.classList.contains('playing') || document.body.classList.contains('calm');
   const tick = (now) => {
+    if (settings.app.lowfxChosen) return;
     if (busy()) { t0 = 0; frames = 0; if (checks < 40) setTimeout(() => requestAnimationFrame(tick), 2000); return; }
     if (!t0) t0 = now; frames++;
     if (now - t0 >= 3000) {
       const fps = (frames * 1000) / (now - t0); frames = 0; t0 = 0; checks++;
       if (fps < 40) bad++; else bad = Math.max(0, bad - 1);
       if (bad >= 2) {
-        bad = 0;
-        if (!document.body.classList.contains('lowfx')) { document.body.classList.add('lowfx'); try { localStorage.setItem('zenith-lowfx', '1'); } catch {} }
-        else { document.body.classList.add('calm'); settings.app.liveSky = false; save(); toast('Zenith paused the moving background to keep things smooth. Turn it back on in Settings > Look.'); return; }
+        bad = 0; const f = Math.round(fps);
+        if (!settings.app.lowfx) {
+          settings.app.lowfx = true; save(); document.body.classList.add('lowfx');
+          toast(`Zenith was running at about ${f} frames a second on this computer, so it switched to lighter effects (no glass blur, a lighter background). To switch back: Settings > Look > Lighter effects.`, 'info', async () => { settings.app.lowfx = false; settings.app.lowfxChosen = true; save(); document.body.classList.remove('lowfx'); });
+        } else {
+          settings.app.liveSky = false; save(); document.body.classList.add('calm');
+          toast(`Still only about ${f} frames a second, so Zenith paused the moving background. To turn it back on: Settings > Look > Moving background.`, 'info', async () => { settings.app.liveSky = true; settings.app.lowfxChosen = true; save(); document.body.classList.remove('calm'); window.zenithSky?.wake?.(); });
+          return;
+        }
       }
-      if (checks >= 40) return;   // about two minutes of watching is enough
+      if (checks >= 40) return;
     }
     requestAnimationFrame(tick);
   };

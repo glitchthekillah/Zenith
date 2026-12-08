@@ -306,7 +306,8 @@ document.addEventListener('change', async (e) => {
   settings[group][key] = s.type === 'checkbox' ? s.checked : s.type === 'number' || s.dataset.num ? Number(s.value) : s.value;
   save(); toast('Saved', 'ok');
   if (group === 'profile') emit('servers');
-  if (s.dataset.set === 'app.liveSky') document.body.classList.toggle('calm', !settings.app.liveSky);
+  if (s.dataset.set === 'app.liveSky') { document.body.classList.toggle('calm', !settings.app.liveSky); window.zenithSky?.wake?.(); }
+  if (s.dataset.set === 'app.lowfx') { document.body.classList.toggle('lowfx', !!settings.app.lowfx); settings.app.lowfxChosen = true; save(); }
   if (s.dataset.set === 'playback.subtitles') render();
 });
 function connectDialog(kind, gid = '') {
@@ -404,6 +405,7 @@ route('settings', async (sub) => {
         <div class="set-row"><div><b>Start over</b><small>Back to the Zenith preset.</small></div><button class="btn small" data-subreset>Reset</button></div>`)}`)}
     ${pane('general', 'General', 'Home, covers and extras.', group('', `${sw('app.rewatch', 'Rewatching', 'Next up follows the episode you watched last, not the furthest one. Go back to S1 E1 while you are on S2 E5, and Next up and Home offer S1 E2, not S2 E6.')}
       ${sw('app.liveSky', 'Moving background', 'Turn off for the smoothest app on slower computers. The background stays as a still picture.')}
+      ${sw('app.lowfx', 'Lighter effects', 'Solid panels instead of the glass blur, and a lighter background. Zenith turns this on by itself if it runs slowly on this computer; once you change it here, it stays your choice.')}
       ${sw('app.covers', 'Covers for each volume and episode', 'Shows every volume cover and an episode preview you can hover to play through. Off is a plain list.')}
 <label class="set-row"><div><b>Open on</b></div><select data-set="app.startPage">${[['home', 'Home'], ['movies', 'Movies'], ['shows', 'Shows'], ['read', 'Read'], ['request', 'Request']].map(([v, l]) => `<option value="${v}" ${a.startPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
 ${sw('app.notify', 'Tell me when my requests are ready')}

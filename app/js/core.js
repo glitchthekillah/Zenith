@@ -191,7 +191,7 @@ window.addEventListener('hashchange', render);
 export function toast(msg, kind = '', undo = null) {
   const t = document.createElement('div');
   t.className = `toast ${kind}`; t.setAttribute('role', 'status'); t.textContent = msg;
-  const life = undo ? 5500 : 3800;
+  const life = msg.length > 120 ? 12000 : undo ? 5500 : 3800;   // long explanations stay up long enough to read
   if (undo) {
     const b = document.createElement('button'); b.className = 'toast-undo'; b.textContent = 'Undo';
     b.onclick = async () => { b.disabled = true; try { await undo(); t.remove(); } catch { b.disabled = false; } };
