@@ -759,7 +759,7 @@ document.addEventListener('change', (e) => {
 window.zenithMusicPause = () => { if (player.playing) toggle(); };
 export const musicPlayer = { toggle, get playing() { return player.playing; } };
 // The side panels start just under the top bar, wherever it ends up (title bar, wrapped nav, zoom)
-{ const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 8) + 'px'); };
+{ const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 8) + 'px'); const mb = document.getElementById('mus-bar'); if (mb && !mb.hidden && mb.offsetHeight) document.body.style.setProperty('--bar-h', mb.offsetHeight + 'px'); };
   addEventListener('resize', fit); setTimeout(fit, 0); new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) setTimeout(() => { const t = document.querySelector('.top'); if (t) new ResizeObserver(fit).observe(t); }, 0); }
 // Album, artist and playlist pages: the header sits on its own band tinted by the cover, and the

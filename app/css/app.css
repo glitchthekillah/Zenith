@@ -1616,7 +1616,7 @@ body.has-music #toasts{bottom:112px}body.has-music .toast{padding:8px 14px;font-
 #mus-np .lib-row{min-width:0;overflow:hidden}#mus-np .lib-row>span{min-width:0;flex:1}#mus-np .lib-row b,#mus-np .lib-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mus-np .np-row small{display:block}
 /* ── Music: one connected shell, like Spotify. Library | main view | now playing, all the same height,
    8px apart, each its own rounded panel; the main view scrolls inside its panel ── */
-body.mus-mode{--gap:8px;--lib-w:300px;--np-w:340px;--bar-h:88px}
+body.mus-mode{--gap:8px;--lib-w:300px;--np-w:340px}body{--bar-h:88px}
 body.mus-mode #app{overflow:hidden}
 body.mus-mode #mus-lib,body.mus-np-on #mus-np,body.mus-mode #view{position:fixed;top:var(--mus-top,92px);bottom:calc(var(--bar-h) + var(--gap));border-radius:12px;background:var(--panel);border:1px solid var(--line);backdrop-filter:var(--blur)}
 body.mus-mode:not(.has-music) #mus-lib,body.mus-mode:not(.has-music) #view{bottom:var(--gap)}
