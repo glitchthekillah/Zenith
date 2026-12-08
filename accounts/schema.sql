@@ -41,3 +41,16 @@ CREATE TABLE IF NOT EXISTS attempts (
   count INTEGER NOT NULL,
   since INTEGER NOT NULL
 );
+
+-- Crash and error reports from the Zenith apps. Anonymous: no account or address is stored.
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL, app TEXT NOT NULL, version TEXT, kind TEXT, message TEXT, stack TEXT, log TEXT,
+  os TEXT, arch TEXT, cpu TEXT, cores INTEGER, ram_mb INTEGER, gpu TEXT, screen TEXT, extra TEXT,
+  sig TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reports_sig ON reports (sig, at);
+CREATE TABLE IF NOT EXISTS report_groups (
+  sig TEXT PRIMARY KEY, app TEXT, kind TEXT, message TEXT, first INTEGER, last INTEGER, count INTEGER,
+  status TEXT, note TEXT
+);

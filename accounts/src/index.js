@@ -44,6 +44,8 @@ async function newSession(db, userId, device) {
     .bind(id, userId, await sha(token), String(device || 'Device').slice(0, 60), now(), now()).run();
   return { token, sessionId: id };
 }
+// The owner (set with `wrangler secret put OWNER_EMAIL`) sees crash reports in the portal
+const isOwner = (u, env) => !!(u?.email && env.OWNER_EMAIL && u.email.toLowerCase() === env.OWNER_EMAIL.toLowerCase().trim());
 // Unknown emails get a stable made-up salt, so nobody can find out who has an account
 const fakeSalt = async (secret, email) => (await sha(`${secret}|${email}`)).slice(0, 24);
 
@@ -63,6 +65,25 @@ export default {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     try {
       if (path === '/v1/health') return json({ ok: true });
+
+      // ---- Crash and error reports from every Zenith app. Anonymous: no account, no address kept. ----
+      if (path === '/v1/report' && req.method === 'POST') {
+        const day = new Date().toISOString().slice(0, 10);
+        if (await limited(db, 'rep:' + (await sha(ip + day)), 30, 3600)) return fail(429, 'Too many reports from here. Thanks, we have enough for now.');
+        const t = (v, n) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v)).slice(0, n);
+        const app = t(body.app, 40), message = t(body.message, 1000);
+        if (!app || !message) return fail(400, 'Bad report.');
+        const stack = t(body.stack, 12000), kind = ['error', 'crash', 'hang', 'feedback'].includes(body.kind) ? body.kind : 'error';
+        // Same app + same first line of the error + top of the stack = same problem, so repeats group together
+        const top = stack.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join('|').replace(/\d+/g, '#');
+        const sig = (await sha(`${app}|${kind}|${message.replace(/\d+/g, '#').slice(0, 200)}|${top}`)).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+        const sp = body.specs || {};
+        await db.prepare('INSERT INTO reports (at, app, version, kind, message, stack, log, os, arch, cpu, cores, ram_mb, gpu, screen, extra, sig) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(now(), app, t(body.version, 30), kind, message, stack, t(body.log, 20000), t(sp.os, 120), t(sp.arch, 20), t(sp.cpu, 120), Math.min(+sp.cores || 0, 4096), Math.min(+sp.ramMB || 0, 1e7), t(sp.gpu, 200), t(sp.screen, 60), t(body.extra, 4000), sig).run();
+        await db.prepare("INSERT INTO report_groups (sig, app, kind, message, first, last, count, status) VALUES (?,?,?,?,?,?,1,'new') ON CONFLICT(sig) DO UPDATE SET last = excluded.last, count = count + 1, status = CASE WHEN status = 'fixed' THEN 'back' ELSE status END")
+          .bind(sig, app, kind, message.slice(0, 300), now(), now()).run();
+        return json({ ok: true, id: sig });
+      }
       // Lets Android open QR sign-in links (https://accounts.../pair#...) straight in the Zenith app
       if (path === '/.well-known/assetlinks.json') return new Response(JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.glitch.zenith', sha256_cert_fingerprints: ['59:C8:18:9C:A5:5A:7E:93:FC:EB:44:8C:E0:78:A9:60:D9:F7:24:09:6A:FF:16:58:A2:15:98:FE:CA:FE:42:00'] } }]), { headers: { 'content-type': 'application/json' } });
       // A QR link opened in a browser instead of the app (the sign-in details after # never reach this server)
@@ -158,7 +179,37 @@ export default {
       if (path === '/v1/me' && req.method === 'GET') {
         const u = await db.prepare('SELECT email, created FROM users WHERE id = ?').bind(s.user_id).first();
         const v = await db.prepare('SELECT updated, length(data) AS size FROM vaults WHERE user_id = ?').bind(s.user_id).first();
-        return json({ email: u?.email, created: u?.created, vault: v ? { updated: v.updated, size: v.size } : null });
+        return json({ email: u?.email, created: u?.created, vault: v ? { updated: v.updated, size: v.size } : null, owner: isOwner(u, env) });
+      }
+      // ---- Reports dashboard: the owner only ----
+      if (path.startsWith('/v1/reports')) {
+        const u = await db.prepare('SELECT email FROM users WHERE id = ?').bind(s.user_id).first();
+        if (!isOwner(u, env)) return fail(404, 'Not found.');
+        if (path === '/v1/reports' && req.method === 'GET') {
+          const app = url.searchParams.get('app') || '', st = url.searchParams.get('status') || '', q = url.searchParams.get('q') || '';
+          const where = [], args = [];
+          if (app) { where.push('app = ?'); args.push(app); }
+          if (st) { where.push('status = ?'); args.push(st); }
+          if (q) { where.push('message LIKE ?'); args.push('%' + q + '%'); }
+          const groups = await db.prepare(`SELECT * FROM report_groups ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY last DESC LIMIT 300`).bind(...args).all();
+          const apps = await db.prepare('SELECT app, SUM(count) AS n, MAX(last) AS last FROM report_groups GROUP BY app ORDER BY last DESC').all();
+          const week = await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE at > ?').bind(now() - 7 * 86400).first();
+          return json({ groups: groups.results, apps: apps.results, week: week.n });
+        }
+        const m = path.match(/^\/v1\/reports\/([A-Za-z0-9]{1,20})$/);
+        if (m && req.method === 'GET') {
+          const g = await db.prepare('SELECT * FROM report_groups WHERE sig = ?').bind(m[1]).first(); if (!g) return fail(404, 'Not found.');
+          const r = await db.prepare('SELECT * FROM reports WHERE sig = ? ORDER BY at DESC LIMIT 100').bind(m[1]).all();
+          const by = async (c) => (await db.prepare(`SELECT ${c} AS v, COUNT(*) AS n FROM reports WHERE sig = ? GROUP BY ${c} ORDER BY n DESC LIMIT 8`).bind(m[1]).all()).results;
+          return json({ group: g, reports: r.results, versions: await by('version'), oses: await by('os'), gpus: await by('gpu') });
+        }
+        if (m && req.method === 'POST') {
+          if (!['new', 'looking', 'fixed', 'ignored'].includes(body.status)) return fail(400, 'Bad status.');
+          await db.prepare('UPDATE report_groups SET status = ?, note = ? WHERE sig = ?').bind(body.status, String(body.note || '').slice(0, 2000), m[1]).run();
+          return json({ ok: true });
+        }
+        if (m && req.method === 'DELETE') { await db.prepare('DELETE FROM reports WHERE sig = ?').bind(m[1]).run(); await db.prepare('DELETE FROM report_groups WHERE sig = ?').bind(m[1]).run(); return json({ ok: true }); }
+        return fail(404, 'Not found.');
       }
       if (path === '/v1/vault') {
         if (req.method === 'GET') {

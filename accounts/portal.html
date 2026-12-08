@@ -54,6 +54,12 @@ label{display:block;font-size:13.5px;font-weight:600;margin:14px 0 6px;color:#d6
 .empty{color:var(--mute);padding:6px 0}
 footer{margin-top:28px;color:var(--dim);font-size:13px;text-align:center}
 @media (max-width:760px){.layout{grid-template-columns:1fr}nav.side{position:static;display:flex;overflow-x:auto;border-radius:14px}nav.side hr{display:none}nav.side button{flex:none}.row{flex-wrap:wrap}.row>.btn{margin-left:58px}.srv{grid-template-columns:90px minmax(0,1fr)}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.chip{border:1px solid var(--line,rgba(255,255,255,.1));background:transparent;color:inherit;padding:6px 12px;border-radius:99px;font:inherit;font-size:13px;cursor:pointer}.chip.on{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25)}.chip .n{opacity:.6;margin-left:4px}
+.rq{width:100%;box-sizing:border-box;background:rgba(0,0,0,.25);border:1px solid var(--line,rgba(255,255,255,.1));border-radius:10px;color:inherit;font:inherit;padding:10px 12px;margin-top:4px}
+.row.rg{cursor:pointer}.row.rg .grow{min-width:0}.row.rg b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cnt{font-weight:700;font-variant-numeric:tabular-nums;opacity:.8;margin:0 6px}
+.bars3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}.bt{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:10px 0 6px}
+.bar{display:grid;grid-template-columns:1fr 70px 28px;gap:8px;align-items:center;font-size:13px;margin:4px 0}.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar i{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ok) var(--w),rgba(255,255,255,.08) var(--w))}.bar em{font-style:normal;opacity:.7;text-align:right}
+details.rep summary{cursor:pointer;list-style:none}details.rep summary small{display:block;opacity:.7;margin-top:4px}details.rep pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:rgba(0,0,0,.3);padding:12px;border-radius:10px;max-height:420px;overflow:auto}
 </style></head><body>
 <div class="wrap">
 <header><div class="orb"></div><div><b>zenith</b> <small>account</small></div><span class="sp"></span><button class="btn" id="out" hidden>Sign out</button></header>
@@ -77,7 +83,7 @@ footer{margin-top:28px;color:var(--dim);font-size:13px;text-align:center}
 <div class="toast" id="toast"></div>
 
 <script>
-const SV = { user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+const SV = { bug: '<path d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M12 9v9M4 13h4M16 13h4M5 7l3 2M19 7l-3 2M5 19l3-2M19 19l-3-2"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   laptop: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>', inbox: '<path d="M4 13l3-8h10l3 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/>', spark: '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
   star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>', game: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="13.5" r="1"/>',
@@ -140,7 +146,8 @@ async function show() {
   $('#page').innerHTML = '<p class="hint">Loading…</p>';
   try {
     [DATA.me, DATA.ss, DATA.ct] = await Promise.all([DATA.me || acc('/me'), acc('/sessions'), DATA.ct || cat('/portal').catch((e) => (e.status === 401 ? null : { error: e.message }))]);
-    $('#page').innerHTML = await ({ overview, profiles: profilesPage, apps, devices, delete: deletePage }[page] || overview)();
+    if (DATA.me?.owner) $('#nav').innerHTML = [...PAGES.slice(0, 4), ['reports', 'Crash reports'], ...PAGES.slice(4)].map((p) => p === '-' ? '<hr>' : `<button class="${p[0] === page ? 'on' : ''}" data-page="${p[0]}"><span class="dot"></span>${p[1]}</button>`).join('');
+    $('#page').innerHTML = await ({ overview, profiles: profilesPage, apps, devices, delete: deletePage, reports: reportsPage }[page] || overview)();
   } catch (e) { $('#page').innerHTML = `<div class="card"><h2>That didn't load</h2><p class="sub">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`; }
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) { page = b.dataset.page; history.replaceState(null, '', '#' + page); show(); window.scrollTo(0, 0); } });
@@ -206,6 +213,44 @@ async function devices() {
     ${ss.sessions.length > 1 ? '<div class="acts" style="justify-content:flex-start;margin:-6px 0 16px"><button class="btn" id="outall">Sign out everywhere else</button></div>' : ''}
     ${Object.entries(groups).map(([k, l]) => `<div class="card"><h2>${k === 'Phone' ? 'Phones' : k === 'Browser' ? 'Browsers' : k === 'TV' ? 'TVs' : 'Computers'}</h2>${l.map((x) => { const cur = x.id === ss.current; return `<div class="row"><div class="ic">${KIND(x.device)[0]}</div><div class="grow"><b>${esc(x.device)}${cur ? '<span class="pill here">This browser</span>' : ''}</b><small>Signed in ${when(x.created)} · last used ${when(x.seen)}</small></div>${cur ? '' : `<button class="btn" data-ses="${esc(x.id)}">Sign out</button>`}</div>`; }).join('')}</div>`).join('')}`;
 }
+// ---- Crash reports from every Zenith app (only the owner sees this page) ----
+const RF = { app: '', status: '', q: '', open: '' };
+const STAT = { new: ['New', 'here'], back: ['Came back', 'here'], looking: ['Looking into it', 'ok'], fixed: ['Fixed', 'off'], ignored: ['Ignored', 'off'] };
+async function reportsPage() {
+  if (!DATA.me?.owner) return overview();
+  if (RF.open) return reportDetail(RF.open);
+  const qs = new URLSearchParams(Object.entries({ app: RF.app, status: RF.status, q: RF.q }).filter(([, v]) => v)).toString();
+  const d = await acc('/reports' + (qs ? '?' + qs : ''));
+  const chip = (k, v, label) => `<button class="chip${RF[k] === v ? ' on' : ''}" data-rf="${k}" data-v="${esc(v)}">${label}</button>`;
+  return `<h1>Crash reports</h1><p class="sub">Anonymous reports people chose to send from the Zenith apps. Repeats of the same problem are grouped. ${d.week} in the last 7 days.</p>
+    <div class="card"><div class="chips">${chip('app', '', 'All apps')}${d.apps.map((a) => chip('app', a.app, `${esc(a.app)} <span class="n">${a.n}</span>`)).join('')}</div>
+    <div class="chips">${chip('status', '', 'Any status')}${Object.entries(STAT).map(([k, [l]]) => chip('status', k, l)).join('')}</div>
+    <input id="rq" class="rq" placeholder="Search error messages" value="${esc(RF.q)}"></div>
+    <div class="card">${d.groups.length ? d.groups.map((g) => `<div class="row rg" data-open="${g.sig}"><div class="ic">${I('bug')}</div><div class="grow"><b>${esc(g.message)}</b><small>${esc(g.app)} · ${esc(g.kind)} · last ${when(g.last)} · first ${date(g.first)}</small></div><span class="cnt">${g.count}</span><span class="pill ${STAT[g.status]?.[1] || 'off'}">${STAT[g.status]?.[0] || g.status}</span></div>`).join('') : '<p class="hint">Nothing here. Either nothing broke, or nobody sent a report yet.</p>'}</div>`;
+}
+async function reportDetail(sig) {
+  const d = await acc('/reports/' + sig), g = d.group;
+  const bars = (title, rows) => `<div><b class="bt">${title}</b>${rows.map((r) => `<div class="bar"><span>${esc(r.v || 'Unknown')}</span><i style="--w:${Math.round((r.n / g.count) * 100)}%"></i><em>${r.n}</em></div>`).join('')}</div>`;
+  return `<button class="btn ghost" data-back>Back to all reports</button>
+    <h1 style="margin-top:14px">${esc(g.message)}</h1><p class="sub">${esc(g.app)} · ${esc(g.kind)} · ${g.count} ${g.count === 1 ? 'report' : 'reports'} · first ${date(g.first)}, last ${when(g.last)}</p>
+    <div class="card"><div class="chips">${Object.entries(STAT).filter(([k]) => k !== 'back').map(([k, [l]]) => `<button class="chip${g.status === k ? ' on' : ''}" data-st="${k}">${l}</button>`).join('')}</div>
+    <textarea id="rnote" class="rq" rows="2" placeholder="Notes for yourself: cause, fix, which version">${esc(g.note || '')}</textarea><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-savenote>Save note</button><button class="btn danger" data-delgroup>Delete these reports</button></div></div>
+    <div class="card bars3">${bars('Version', d.versions)}${bars('System', d.oses)}${bars('Graphics', d.gpus)}</div>
+    ${d.reports.map((r) => `<details class="card rep"><summary><b>${new Date(r.at * 1000).toLocaleString()}</b><small>${esc(r.version)} · ${esc(r.os)} ${esc(r.arch)} · ${esc(r.cpu)}${r.cores ? ` (${r.cores} threads)` : ''} · ${r.ram_mb ? Math.round(r.ram_mb / 1024) + ' GB RAM' : ''} · ${esc(r.gpu)} · ${esc(r.screen)}</small></summary>
+      ${r.stack ? `<b class="bt">Stack</b><pre>${esc(r.stack)}</pre>` : ''}${r.log ? `<b class="bt">Last log lines</b><pre>${esc(r.log)}</pre>` : ''}${r.extra ? `<b class="bt">Details</b><pre>${esc(r.extra)}</pre>` : ''}
+      <button class="btn ghost" data-copy="${r.id}">Copy as text</button></details>`).join('')}`;
+}
+document.addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-rf]'); if (f) { RF[f.dataset.rf] = f.dataset.v; return show(); }
+  const o = e.target.closest('[data-open]'); if (o) { RF.open = o.dataset.open; show(); return window.scrollTo(0, 0); }
+  if (e.target.closest('[data-back]')) { RF.open = ''; return show(); }
+  const st = e.target.closest('[data-st]'); if (st) { await acc('/reports/' + RF.open, { method: 'POST', body: { status: st.dataset.st, note: $('#rnote')?.value || '' } }); toast('Saved'); return show(); }
+  if (e.target.closest('[data-savenote]')) { const cur = document.querySelector('[data-st].on')?.dataset.st || 'new'; await acc('/reports/' + RF.open, { method: 'POST', body: { status: cur, note: $('#rnote').value } }); return toast('Note saved'); }
+  if (e.target.closest('[data-delgroup]')) { if (!confirm('Delete every report in this group?')) return; await acc('/reports/' + RF.open, { method: 'DELETE' }); RF.open = ''; toast('Deleted'); return show(); }
+  const c = e.target.closest('[data-copy]'); if (c) { const d = c.closest('details'); await navigator.clipboard.writeText(d.innerText.replace('Copy as text', '').trim()); toast('Copied'); }
+});
+document.addEventListener('keydown', (e) => { if (e.target.id === 'rq' && e.key === 'Enter') { RF.q = e.target.value.trim(); show(); } });
+
 async function deletePage() {
   setTimeout(() => { $('#delbtn').onclick = del; }, 0);
   return `<h1>Delete account</h1><p class="lead">Gone means gone. Nothing is kept, and it can't be undone.</p>
