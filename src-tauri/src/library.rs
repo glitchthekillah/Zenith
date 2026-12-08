@@ -73,7 +73,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 fn from_name(p: &Path) -> (String, String, u32) {
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let digits: String = stem.chars().take_while(|c| c.is_ascii_digit()).collect();
-    let track = if !digits.is_empty() && digits.len() <= 3 { digits.parse().unwrap_or(0) } else { 0 };
+    let track = if !digits.is_empty() && digits.len() <= 3 && digits.len() < stem.trim().len() { digits.parse().unwrap_or(0) } else { 0 };
     let rest = if track > 0 { stem[digits.len()..].trim_start_matches(|c: char| c == ' ' || c == '.' || c == '-' || c == '_').to_string() } else { stem.clone() };
     match rest.split_once(" - ") { Some((a, t)) if track == 0 => (a.trim().to_string(), t.trim().to_string(), 0), _ => (String::new(), rest.trim().to_string(), track) }
 }
@@ -143,6 +143,14 @@ pub fn to_vtt(text: &str) -> String {
     out
 }
 
+// Lyrics for a song: a .lrc file beside it (timed), or lyrics stored in the file's tags
+pub fn lyrics(p: &Path) -> Option<String> {
+    if let Some(stem) = p.file_stem() { let lrc = p.with_file_name(format!("{}.lrc", stem.to_string_lossy())); if let Ok(t) = fs::read_to_string(&lrc) { if !t.trim().is_empty() { return Some(t); } } }
+    use lofty::prelude::*;
+    let f = lofty::read_from_path(p).ok()?;
+    for t in f.tags() { if let Some(l) = t.get_string(&lofty::tag::ItemKey::Lyrics) { if !l.trim().is_empty() { return Some(l.to_string()); } } }
+    None
+}
 // cover.jpg / folder.jpg next to the songs, when the files have no picture inside
 fn folder_art(p: &Path) -> Option<PathBuf> {
     let dir = p.parent()?;
@@ -223,6 +231,7 @@ mod tests {
         assert_eq!(from_name(Path::new("/m/03 - Airbag.flac")), (String::new(), "Airbag".into(), 3));
         assert_eq!(from_name(Path::new("/m/Radiohead - Lucky.mp3")), ("Radiohead".into(), "Lucky".into(), 0));
         assert_eq!(from_name(Path::new("/m/1989.mp3")).1, "1989"); // a year-like name isn't a track number
+        assert_eq!(from_name(Path::new("/m/115.mp3")), (String::new(), "115".into(), 0)); // nor is a bare number
     }
     #[test]
     fn subtitles() {

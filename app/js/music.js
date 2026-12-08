@@ -17,7 +17,7 @@ const albums = (o = {}) => q({ IncludeItemTypes: 'MusicAlbum', SortBy: 'SortName
 const tracksOf = (albumId) => q({ ParentId: albumId, IncludeItemTypes: AUDIO, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: '500' }).then((r) => r.Items || []);
 const artists = (o = {}) => jf.music(`/Artists/AlbumArtists?${new URLSearchParams({ UserId: jf.userId(), Fields: 'PrimaryImageAspectRatio', SortBy: 'SortName', Limit: '60', ImageTypeLimit: '1', ...o })}`);
 const playlists = () => q({ IncludeItemTypes: 'Playlist', SortBy: 'SortName', MediaTypes: AUDIO }).then((r) => (r.Items || []).filter((p) => p.MediaType === AUDIO || !p.MediaType));
-const playlistItems = (id) => jf.music(`/Playlists/${id}/Items?${new URLSearchParams({ UserId: jf.userId(), Fields: FIELDS })}`).then((r) => r.Items || []);
+const playlistItems_ = (id) => jf.music(`/Playlists/${id}/Items?${new URLSearchParams({ UserId: jf.userId(), Fields: FIELDS })}`).then((r) => r.Items || []);
 
 // ── Files on this computer (desktop app): scanned by the app, played through zlocal:// ──
 const LOCAL_BASE = /Windows|Android/i.test(navigator.userAgent) ? 'http://zlocal.localhost' : 'zlocal://localhost';
@@ -110,7 +110,7 @@ route('artist', async (id) => {
 });
 route('playlist', async (id) => {
   if (!jf.ready()) return needServer('Jellyfin');
-  const [p, list] = await Promise.all([jf.item(id), playlistItems(id)]);
+  const [p, list] = await Promise.all([jf.item(id), playlistItems_(id)]);
   const ids = list.map((t) => t.Id).join(','), total = list.reduce((s, t) => s + secs(t), 0);
   return `<div class="mus-hero">${artOf(p, 600) ? `<img class="mus-cover" src="${esc(artOf(p, 600))}" alt="">` : `<div class="mus-cover ph">${icon('list')}</div>`}<div><span class="kicker">Playlist</span><h1>${esc(p.Name)}</h1><p>${plural(list.length, 'song')} · ${fmtTime(total)}</p>
     <div class="acts">${list.length ? `<button class="btn gold" data-play-list="${ids}">${icon('play')} Play</button><button class="btn" data-play-list="${ids}" data-shuf>${icon('shuffle')} Shuffle</button>` : ''}<button class="btn danger" data-pl-delete="${id}">${icon('x')} Delete playlist</button></div></div></div>
@@ -261,8 +261,9 @@ const asVideo = (e) => { const c = classify(e), m = c.type === 'movie' ? meta('m
 async function playVideo(id) {
   const e = LIB?.entries.find((x) => x.id === id); if (!e) return;
   const c = classify(e), sh = c.type === 'episode' ? sorted().shows.find((x) => x.eps.some((y) => y.e.id === id)) : null;
-  const same = sh ? sh.eps.map((x) => x.e) : LIB.entries.filter((x) => x.kind === 'video' && x.path.replace(/[\\/][^\\/]*$/, '') === e.path.replace(/[\\/][^\\/]*$/, '')).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
-  const after = same.slice(same.findIndex((x) => x.id === id) + 1).map(asVideo);
+  const same = sh ? sh.eps.map((x) => x.e) : [];
+  // Only episodes play on to the next one; clips and other videos just play by themselves
+  const after = sh ? same.slice(same.findIndex((x) => x.id === id) + 1).map(asVideo) : [];
   try { await (await import('./player.js')).play(asVideo(e), { queue: after }); }
   catch (x) { toast(`Couldn't play this video here: ${x.message}`, 'err'); }
 }
@@ -394,7 +395,7 @@ function bar() {
     <div class="mb-in"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a>
     <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
       <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
-    <div class="mb-side"><span class="mb-time"></span><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
+    <div class="mb-side"><span class="mb-time"></span><a class="icon-btn" href="#/nowplaying" data-mb-lyr aria-label="Lyrics" title="Lyrics">${icon('mic')}</a><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
   document.body.appendChild(b); return b;
 }
 let seeking = false;
@@ -440,6 +441,56 @@ function queueDialog() {
   });
 }
 
+// ── Lyrics: from Jellyfin (it reads .lrc files and lyrics in tags), or from your own files. Timed lyrics follow the song ──
+const LYR = new Map(); // track id -> [{ t: seconds or null, text }] or null
+const parseLrc = (txt) => {
+  const out = [];
+  for (const raw of String(txt).replace(/\r/g, '').split('\n')) {
+    const tags = [...raw.matchAll(/\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g)], text = raw.replace(/\[[^\]]*\]/g, '').trim();
+    if (/^\[(ar|ti|al|by|offset|length|re|ve|au|la|id):/i.test(raw.trim())) continue;
+    if (tags.length) for (const m of tags) out.push({ t: +m[1] * 60 + parseFloat(m[2].replace(':', '.')), text });
+    else if (raw.trim()) out.push({ t: null, text: raw.trim() });
+  }
+  return out.some((l) => l.t != null) ? out.filter((l) => l.t != null).sort((a, b) => a.t - b.t) : out;
+};
+async function lyricsOf(t) {
+  if (LYR.has(t.Id)) return LYR.get(t.Id);
+  let lines = null;
+  try {
+    if (t._local) { const r = await fetch(`${LOCAL_BASE}/lyrics/${t._local.id}`); if (r.ok) lines = parseLrc(await r.text()); }
+    else { const d = await jf.music(`/Audio/${t.Id}/Lyrics`); const L = d?.Lyrics || []; if (L.length) lines = L.map((l) => ({ t: l.Start != null ? l.Start / 1e7 : null, text: l.Text || '' })); if (lines && !lines.some((l) => l.t != null)) lines = lines.map((l) => ({ ...l, t: null })); }
+  } catch {}
+  if (lines && !lines.length) lines = null;
+  LYR.set(t.Id, lines); return lines;
+}
+let showLyrics = settings.music.lyrics !== false;
+async function paintLyrics() {
+  const box = $('#np-view .np-lyrics'), t = player.now; if (!box || !t) return;
+  box.dataset.for = t.Id; lastLine = -1; box.innerHTML = '<p class="hint">Looking for lyrics…</p>';
+  const lines = await lyricsOf(t); if (box.dataset.for !== t.Id) return;
+  $('#np-view [data-lyr]')?.toggleAttribute('hidden', !lines);
+  box.hidden = !lines || !showLyrics; $('#np-view .np-next')?.toggleAttribute('hidden', !!lines && showLyrics);
+  if (!lines) { box.innerHTML = ''; return; }
+  const timed = lines.some((l) => l.t != null);
+  box.classList.toggle('timed', timed);
+  box.innerHTML = lines.map((l, i) => `<p data-li="${i}"${l.t != null ? ` data-at="${l.t}"` : ''}>${esc(l.text) || '♪'}</p>`).join('');
+  lyrTick(true);
+}
+let lastLine = -1;
+function lyrTick(force) {
+  const box = $('#np-view .np-lyrics.timed'); if (!box || box.hidden) return;
+  const p = position(), ps = [...box.querySelectorAll('p[data-at]')];
+  let i = -1; for (let k = 0; k < ps.length; k++) { if (+ps[k].dataset.at <= p + 0.25) i = k; else break; }
+  if (i === lastLine && !force) return; lastLine = i;
+  ps.forEach((x, k) => { x.classList.toggle('on', k === i); x.classList.toggle('past', k < i); });
+  if (ps[i]) box.scrollTo({ top: ps[i].offsetTop - box.clientHeight / 2 + ps[i].clientHeight / 2, behavior: force ? 'auto' : 'smooth' }); // only the lyrics scroll, never the page
+}
+setInterval(() => player.playing && lyrTick(), 250);
+document.addEventListener('click', (e) => {
+  const l = e.target.closest('#np-view .np-lyrics p[data-at]'); if (l) { seek(+l.dataset.at); return; }
+  if (e.target.closest('#np-view [data-lyr]')) { showLyrics = !showLyrics; settings.music.lyrics = showLyrics; save(); paintLyrics(); }
+});
+
 // ── Now playing: the full-screen view (phones tap the bar; TVs get here from the Music page) ──
 const ctl = () => `<div class="np-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
   <button class="icon-btn mb-play big" data-mb="play" aria-label="Play or pause">${icon(player.playing ? 'pause' : 'play')}</button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>`;
@@ -451,6 +502,7 @@ function paintNow() {
   v.querySelector('h1').textContent = t.Name;
   v.querySelector('.np-by').innerHTML = `${t.ArtistItems?.[0] ? `<a href="#/artist/${t.ArtistItems[0].Id}">${esc(by(t))}</a>` : esc(by(t))}${t.Album ? ` · ${t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album)}</a>` : esc(t.Album)}` : ''}`;
   const up = player.order.slice(player.pos + 1, player.pos + 6).map((qi) => player.queue[qi]);
+  paintLyrics();
   v.querySelector('.np-next').innerHTML = up.length ? `<h3>Up next</h3>${up.map((u, i) => `<div class="trk" data-qpos="${player.pos + 1 + i}" tabindex="0"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span><span class="trk-d">${fmtTime(secs(u))}</span><span></span></div>`).join('')}` : '';
 }
 route('nowplaying', () => {
@@ -458,7 +510,7 @@ route('nowplaying', () => {
   setTimeout(() => { paintNow(); paint(); tick(); $('#np-view [data-mb="play"]')?.focus({ preventScroll: true }); }, 0);
   return `<div id="np-view"><div class="np-bg"></div><div class="np-art"></div><div class="np-info"><span class="kicker">Now playing</span><h1></h1><p class="np-by"></p>
     <div class="np-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div><span class="np-time"></span>${ctl()}
-    <div class="np-more"><button class="btn" data-mb="queue">${icon('list')} Queue</button></div><div class="np-next"></div></div></div>`;
+    <div class="np-more"><button class="btn" data-mb="queue">${icon('list')} Queue</button><button class="btn" data-lyr hidden>${icon('mic')} Lyrics</button></div><div class="np-next"></div><div class="np-lyrics" hidden></div></div></div>`;
 });
 document.addEventListener('click', (e) => { const r = e.target.closest('#np-view [data-qpos]'); if (r) playAt(+r.dataset.qpos); }, true);
 
@@ -486,21 +538,69 @@ function newPlaylist(ids = '') {
   };
   setTimeout(() => d.querySelector('input')?.focus(), 30);
 }
-function trackMenu(btn) {
-  const id = btn.dataset.trkMenu, t = known.get(id); if (!t) return;
-  const d = modal(`<h2>${esc(t.Name)}</h2><p class="hint">${esc(by(t))}</p><div class="pl-pick">
-    <button class="acc-row" data-m="next">${icon('nextep')}<span><b>Play next</b></span></button><button class="acc-row" data-m="queue">${icon('list')}<span><b>Add to queue</b></span></button>
-    <button class="acc-row" data-m="pl">${icon('plus')}<span><b>Add to playlist</b></span></button>${t._local ? `<a class="acc-row" href="#/lalbum/${encodeURIComponent(albumKey(t._local))}" data-m="go">${icon('music')}<span><b>Go to album</b></span></a>` : ''}${t.AlbumId ? `<a class="acc-row" href="#/album/${t.AlbumId}" data-m="go">${icon('music')}<span><b>Go to album</b></span></a>` : ''}
-    ${t.ArtistItems?.[0] ? `<a class="acc-row" href="#/artist/${t.ArtistItems[0].Id}" data-m="go">${icon('mic')}<span><b>Go to artist</b></span></a>` : ''}
-    ${btn.dataset.pl ? `<button class="acc-row" data-m="rm">${icon('x')}<span><b>Remove from this playlist</b></span></button>` : ''}</div>`);
-  d.addEventListener('click', async (e) => {
-    const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; d.close();
-    if (m === 'next') addNext([t], true); else if (m === 'queue') { player.queue.length ? (player.queue.push(t), player.order.push(player.queue.length - 1), toast('Added to the queue', 'ok')) : setQueue([t]); }
-    else if (m === 'pl') pickPlaylist(id);
-    else if (m === 'rm' && btn.dataset.pl.startsWith('z')) { const l = settings.music.lists.find((x) => x.id === btn.dataset.pl.slice(1)); if (l) { l.items.splice(+btn.dataset.entry, 1); save(); toast('Removed', 'ok'); location.hash = `#/zlist/${l.id}?${Date.now()}`; } }
-    else if (m === 'rm') { try { await jf.music(`/Playlists/${btn.dataset.pl}/Items?EntryIds=${btn.dataset.entry}`, { method: 'DELETE' }); toast('Removed', 'ok'); location.hash = `#/playlist/${btn.dataset.pl}`; window.dispatchEvent(new HashChangeEvent('hashchange')); } catch (x) { toast(x.message, 'err'); } }
+// ── Right-click menus, like Spotify: on a song, an album, or the ⋯ button ──
+// Items: [label, icon, fn] or [label, icon, null, submenuItems]; '-' is a divider
+function popMenu(x, y, items) {
+  $$('.ctx-menu').forEach((m) => m.remove());
+  const el = document.createElement('div'); el.className = 'ctx-menu'; el.setAttribute('role', 'menu');
+  const build = (list) => list.map((it, i) => it === '-' ? '<hr>' : `<button role="menuitem" data-ci="${i}"${it[3] ? ' class="has-sub"' : ''}>${icon(it[1])}<span>${esc(it[0])}</span>${it[3] ? '<em>›</em>' : ''}</button>`).join('');
+  el.innerHTML = build(items); document.body.append(el);
+  const place = (m, px, py) => { const r = m.getBoundingClientRect(); m.style.left = `${Math.max(6, Math.min(px, innerWidth - r.width - 6))}px`; m.style.top = `${Math.max(6, Math.min(py, innerHeight - r.height - 6))}px`; };
+  place(el, x, y);
+  const close = () => { $$('.ctx-menu').forEach((m) => m.remove()); removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc_, true); };
+  const away = (e) => { if (!e.target.closest('.ctx-menu')) close(); };
+  const esc_ = (e) => { if (e.key === 'Escape') close(); };
+  setTimeout(() => { addEventListener('pointerdown', away, true); addEventListener('keydown', esc_, true); }, 0);
+  const wire = (m, list) => m.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ci]'); if (!b) return; const it = list[+b.dataset.ci];
+    if (it[3]) { $$('.ctx-menu.sub').forEach((x) => x.remove()); const sub = document.createElement('div'); sub.className = 'ctx-menu sub'; sub.innerHTML = build(it[3]); document.body.append(sub); const r = b.getBoundingClientRect(); place(sub, r.right + 4, r.top); wire(sub, it[3]); return; }
+    close(); it[2]?.();
   });
+  wire(el, items);
+  el.querySelector('button')?.focus({ preventScroll: true });
 }
+function playlistItems(ids) {
+  const hasLocal = ids.some((x) => x.startsWith('local:'));
+  const add = async (pl) => {
+    if (pl.startsWith('z')) { const l = settings.music.lists.find((x) => 'z' + x.id === pl); if (l) { l.items.push(...ids.map(ref)); save(); toast(`Added to ${l.name}`, 'ok'); } return; }
+    try { await jf.music(`/Playlists/${pl}/Items?Ids=${ids.join(',')}&UserId=${jf.userId()}`, { method: 'POST' }); toast('Added to the playlist', 'ok'); } catch (x) { toast(x.message, 'err'); }
+  };
+  const out = [['New playlist', 'plus', () => newPlaylist(ids.join(','))], '-', ...settings.music.lists.map((l) => [l.name, 'list', () => add('z' + l.id)])];
+  if (!hasLocal && jf.ready()) (playlistCache || []).forEach((p) => out.push([p.Name, 'list', () => add(p.Id)]));
+  return out;
+}
+let playlistCache = null;
+const refreshPlaylists = () => (jf.ready() ? playlists().then((l) => (playlistCache = l)).catch(() => {}) : null);
+function queueAdd(list) { if (!player.queue.length) return setQueue(list, 0, false); const base = player.queue.length; player.queue.push(...list); player.order.push(...list.map((_, i) => base + i)); toast(list.length > 1 ? `Added ${plural(list.length, 'song')} to the queue` : 'Added to the queue', 'ok'); }
+function songMenu(x, y, t, row) {
+  refreshPlaylists();
+  const items = [['Play next', 'nextep', () => addNext([t], true)], ['Add to queue', 'list', () => queueAdd([t])], ['Add to playlist', 'plus', null, playlistItems([t.Id])], '-'];
+  if (t._local) items.push(['Go to album', 'music', () => (location.hash = `#/lalbum/${encodeURIComponent(albumKey(t._local))}`)]);
+  else if (t.AlbumId) items.push(['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}`)]);
+  if (t.ArtistItems?.[0]) items.push(['Go to artist', 'mic', () => (location.hash = `#/artist/${t.ArtistItems[0].Id}`)]);
+  const btn = row?.querySelector('[data-trk-menu]');
+  if (btn?.dataset.pl) items.push('-', ['Remove from this playlist', 'x', async () => {
+    if (btn.dataset.pl.startsWith('z')) { const l = settings.music.lists.find((z) => z.id === btn.dataset.pl.slice(1)); if (l) { l.items.splice(+btn.dataset.entry, 1); save(); toast('Removed', 'ok'); location.hash = `#/zlist/${l.id}?${Date.now()}`; } return; }
+    try { await jf.music(`/Playlists/${btn.dataset.pl}/Items?EntryIds=${btn.dataset.entry}`, { method: 'DELETE' }); toast('Removed', 'ok'); location.hash = `#/playlist/${btn.dataset.pl}?${Date.now()}`; } catch (x) { toast(x.message, 'err'); }
+  }]);
+  setTimeout(() => popMenu(x, y, items), playlistCache ? 0 : 150);
+}
+async function albumMenu(x, y, href) {
+  refreshPlaylists();
+  let list = [];
+  if (href.startsWith('#/lalbum/')) { await library(); const k = decodeURIComponent(href.slice(9)); list = keep((LIB?.entries || []).filter((e) => e.kind === 'audio' && albumKey(e) === k).map(asTrack)); }
+  else if (href.startsWith('#/album/')) list = keep(await tracksOf(href.slice(8)).catch(() => []));
+  else if (href.startsWith('#/playlist/')) list = keep(await playlistItems_(href.slice(11)).catch(() => []));
+  if (!list.length) return;
+  popMenu(x, y, [['Play', 'play', () => setQueue(list, 0, false)], ['Shuffle', 'shuffle', () => setQueue(list, 0, true)], ['Play next', 'nextep', () => addNext(list, true)], ['Add to queue', 'list', () => queueAdd(list)], ['Add to playlist', 'plus', null, playlistItems(list.map((t) => t.Id))]]);
+}
+function trackMenu(btn) { const r = btn.getBoundingClientRect(), t = known.get(btn.dataset.trkMenu); if (t) songMenu(r.left - 180, r.bottom + 4, t, btn.closest('.trk')); }
+document.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.trk[data-tid]');
+  if (row) { const t = known.get(row.dataset.tid); if (t) { e.preventDefault(); songMenu(e.clientX, e.clientY, t, row); } return; }
+  const card = e.target.closest('a.card[href^="#/album/"], a.card[href^="#/lalbum/"], a.card[href^="#/playlist/"]');
+  if (card) { e.preventDefault(); albumMenu(e.clientX, e.clientY, card.getAttribute('href')); }
+});
 
 // ── Clicks ─────────────────────────────────────────────────────────────
 document.addEventListener('click', async (e) => {

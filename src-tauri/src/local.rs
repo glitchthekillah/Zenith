@@ -82,6 +82,7 @@ pub fn protocol(app: &AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let Some(file) = file else { return resp(404, "text/plain", b"Not in your library".to_vec()) };
     let p = Path::new(&file);
     match what {
+        "lyrics" => match library::lyrics(p) { Some(t) => resp(200, "text/plain; charset=utf-8", t.into_bytes()), None => resp(404, "text/plain", Vec::new()) },
         "art" => match library::art(p) { Some((mime, b)) => { let mut r = resp(200, &mime, b); r.headers_mut().insert("Cache-Control", "max-age=86400".parse().unwrap()); r } None => resp(404, "text/plain", Vec::new()) },
         "file" => {
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(|s| s.to_string());

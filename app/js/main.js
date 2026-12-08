@@ -11,6 +11,7 @@ import './watch.js';
 import './read.js';
 import './request.js';
 import './music.js';
+import * as cat from './catalogued.js';
 import { applyTheme, applySky, applyAccent, applyStyle } from './settings.js';
 import { loadAvatar, avatarHtml } from './avatar.js';
 import { migrate, migrateStyle } from './tracks.js';
@@ -96,10 +97,10 @@ function paintServerLoading() {
 on('server-loading', () => { clearTimeout(serverLoadingTimer); serverLoadingTimer = setTimeout(paintServerLoading, 150); });
 
 // Top bar
-const NAV = [['home', 'home', 'Home'], ['movies', 'film', 'Movies'], ['shows', 'tv', 'Shows'], ['music', 'music', 'Music'], ['local', 'stack', 'Local files'], ['read', 'book', 'Read'], ['request', 'plus', 'Request']];
+const NAV = [['home', 'home', 'Home'], ['movies', 'film', 'Movies'], ['shows', 'tv', 'Shows'], ['music', 'music', 'Music'], ['local', 'stack', 'Local files'], ['catalogued', 'star', 'Catalogued'], ['read', 'book', 'Read'], ['request', 'plus', 'Request']];
 function topBar() {
   const name = settings.profile?.name || settings.servers.jellyfin?.name || settings.servers.kavita?.name || settings.servers.ask?.name || '?';
-  const show = { movies: jf.ready(), shows: jf.ready(), music: jf.ready(), local: !!desktop?.libraryGet, read: kv.ready(), request: !!rq.provider(), home: true };
+  const show = { movies: jf.ready(), shows: jf.ready(), music: jf.ready(), local: !!desktop?.libraryGet, catalogued: true, read: kv.ready(), request: !!rq.provider(), home: true };
   const navLinks = NAV.filter(([k]) => show[k]).map(([k, ic, l]) => `<a class="navlink" aria-label="${l}" data-nav="${k}" href="#/${k}">${icon(ic)}<span>${l}</span></a>`).join('');
   $('#top').hidden = false;
   const tabs = $('#tabbar');

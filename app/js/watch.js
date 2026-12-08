@@ -2,6 +2,7 @@
 import { defer, $, $$, esc, icon, route, go, current, settings, fmtRuntime, plural, loading, errorBox, toast, desktop, emit, on, debounce, groups, gsuf, splitId } from './core.js';
 import { categoryTabs, groupedResults, kindOf, registerLibraries, typeBadge, validCategory } from './categories.js';
 import * as jf from './jellyfin.js';
+import { rateButton } from './catalogued.js';
 import * as player from './player.js';
 import * as kv from './kavita.js';
 import * as rq from './requests.js';
@@ -478,6 +479,7 @@ async function titleControls(it, owner, alive = () => true) {
       ${it.Type !== 'BoxSet' ? `<button class="btn gold big" data-play="${playId}">${icon('play')} ${esc(resumeLabel)}</button>` : ''}
       ${it.UserData?.PlaybackPositionTicks ? `<button class="btn big" data-play-start="${it.Id}">From the start</button>` : ''}
       ${it.RemoteTrailers?.[0] ? `<button class="btn big" data-open="${esc(it.RemoteTrailers[0].Url)}">${icon('film')} Trailer</button>` : ''}
+      ${rateButton(it)}
       <button class="icon-btn ${it.UserData?.Played ? 'on' : ''}" data-watched="${it.Id}" title="Mark watched">${icon('check')}</button>
       <button class="icon-btn ${it.UserData?.IsFavorite ? 'on' : ''}" data-fav="${it.Id}" title="Favorite">${icon('heart')}</button>
       ${desktop && ['Movie', 'Episode'].includes(it.Type) ? `<button class="icon-btn" data-download="${it.Id}" title="Download to watch offline">${icon('download')}</button>` : ''}

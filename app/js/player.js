@@ -557,7 +557,7 @@ function stillWatching() {
   root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-still"><div class="pl-still-card"><b>Still watching?</b><small>Up next: ${esc(S.queue[0].Name || '')}</small><div class="pl-still-acts"><button class="btn gold" data-p="still-yes">${icon('play')}Keep watching</button><button class="btn" data-p="close">I'm done</button></div></div></div>`);
 }
 function showNext(next) {
-  root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-next"><img src="${esc(jf.img(next, 'Thumb', 320))}" alt=""><div><small>Up next</small><b>${esc(next.Name)}</b><small>S${next.ParentIndexNumber} E${next.IndexNumber}${settings.playback.autoplayNext ? ` · <span data-next-count></span>` : ''}</small><span class="pl-next-bar"><i></i></span><div class="acts" style="margin-top:8px"><button class="btn gold small" data-p="next">Play now</button><button class="btn small" data-p="hidenext">Hide</button></div></div></div>`);
+  root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-next">${jf.img(next, 'Thumb', 320) ? `<img src="${esc(jf.img(next, 'Thumb', 320))}" alt="">` : ''}<div><small>Up next</small><b>${esc(next.Name)}</b><small>${next._local ? esc(next.ProductionYear || '') : `S${next.ParentIndexNumber} E${next.IndexNumber}`}${settings.playback.autoplayNext ? ` · <span data-next-count></span>` : ''}</small><span class="pl-next-bar"><i></i></span><div class="acts" style="margin-top:8px"><button class="btn gold small" data-p="next">Play now</button><button class="btn small" data-p="hidenext">Hide</button></div></div></div>`);
 }
 async function nextEpisode() {
   const n = S?.queue[0]; if (!n) return;
@@ -709,7 +709,7 @@ export async function close(quiet, { switchingItem = false } = {}) {
   if (!switchingItem && document.body.classList.contains('fullscreen')) { await desktop?.win('fullscreen', false); document.body.classList.remove('fullscreen'); }
   const p = s.offset + (s.v.currentTime || 0);
   if (s.pb && s.item._local) saveLocal(s.item, p);
-  else if (s.pb) { jf.reportStop(s.item, s.pb, p); if (s.pb.hls) jf.stopTranscode(s.pb); }
+  else if (s.pb) { jf.reportStop(s.item, s.pb, p); if (s.pb.hls) jf.stopTranscode(s.pb); const d = (s.item.RunTimeTicks || 0) / 1e7; if (d && p > d * 0.9) window.zenithCatTrack?.(s.item); }
   s.audioOut?.stop();
   await s.native?.destroy();
   s.hls?.destroy();
