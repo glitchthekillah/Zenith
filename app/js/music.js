@@ -745,3 +745,12 @@ export const musicPlayer = { toggle, get playing() { return player.playing; } };
 { const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 12) + 'px'); };
   addEventListener('resize', fit); setTimeout(fit, 0); new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) setTimeout(() => { const t = document.querySelector('.top'); if (t) new ResizeObserver(fit).observe(t); }, 0); }
+// Album, artist and playlist pages: the header sits on its own band tinted by the cover, and the
+// Play / Shuffle buttons get a strip of their own under it, like Spotify
+{ const band = () => {
+    const h = document.querySelector('#view .mus-hero:not(.banded)'); if (!h) return; h.classList.add('banded');
+    const img = h.querySelector('img.mus-cover'); if (img) h.style.setProperty('--hero-img', `url("${img.src.replace(/"/g, '%22')}")`);
+    if (h.querySelector('.mus-cover.liked')) h.classList.add('liked');
+    const acts = h.querySelector('.acts'); if (acts) { const bar = document.createElement('div'); bar.className = 'mus-bar'; bar.append(acts); h.after(bar); }
+  };
+  const go = () => { const v = document.getElementById('view'); if (!v) return setTimeout(go, 200); new MutationObserver(band).observe(v, { childList: true }); band(); }; go(); }
