@@ -1596,3 +1596,4 @@ body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 .vol-wrap:hover .mb-vol::-webkit-slider-thumb,.mb-vol:focus-visible::-webkit-slider-thumb{transform:scale(1)}
 .vol-wrap:hover .mb-vol::-moz-range-thumb{transform:scale(1)}
 .vol-wrap:hover .mb-vol::-webkit-slider-runnable-track{height:6px}
+.trk-head .h-n{text-align:center}.trk-head .h-d{display:flex;justify-content:flex-end}.trk-head span:nth-child(5){text-align:inherit}

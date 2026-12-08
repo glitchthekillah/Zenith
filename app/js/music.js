@@ -45,7 +45,7 @@ const heart = (t) => `<button class="icon-btn small trk-like${isLiked(t) ? ' on'
 function trackRows(list, { album = false, playlist = '' } = {}) {
   keep(list);
   const ids = list.map((t) => t.Id).join(',');
-  return `<div class="trk-list tbl${album ? ' album' : ''}" data-ids="${ids}"><div class="trk-head"><span>#</span><span>Title</span>${album ? '' : '<span>Album</span>'}<span></span><span>${icon('clock')}</span><span></span></div>${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
+  return `<div class="trk-list tbl${album ? ' album' : ''}" data-ids="${ids}"><div class="trk-head"><span class="h-n">#</span><span>Title</span>${album ? '' : '<span>Album</span>'}<span></span><span class="h-d">${icon('clock')}</span><span></span></div>${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
     <span class="trk-n"><i>${album ? t.IndexNumber || i + 1 : i + 1}</i>${icon('play', 'hov')}</span>
     <span class="trk-t">${album ? '' : artOf(t, 80) ? `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">` : `<span class="lib-art" style="width:40px;height:40px">${icon('music')}</span>`}<span><b>${esc(t.Name)}</b><small>${t.ArtistItems?.length ? t.ArtistItems.map((a) => `<a href="#/artist/${a.Id}">${esc(a.Name)}</a>`).join(', ') : esc(by(t))}</small></span></span>
     ${album ? '' : `<span class="trk-al">${t._local ? `<a href="#/lalbum/${encodeURIComponent(albumKey(t._local))}">${esc(t.Album || '')}</a>` : t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album || '')}</a>` : esc(t.Album || '')}</span>`}
