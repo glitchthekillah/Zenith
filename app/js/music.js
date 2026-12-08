@@ -46,7 +46,7 @@ function trackRows(list, { album = false, playlist = '' } = {}) {
   keep(list);
   const ids = list.map((t) => t.Id).join(',');
   return `<div class="trk-list tbl${album ? ' album' : ''}" data-ids="${ids}"><div class="trk-head"><span class="h-n">#</span><span>Title</span>${album ? '' : '<span>Album</span>'}<span></span><span class="h-d">${icon('clock')}</span><span></span></div>${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
-    <span class="trk-n"><i>${album ? t.IndexNumber || i + 1 : i + 1}</i>${icon('play', 'hov')}</span>
+    <span class="trk-n"><i>${album ? t.IndexNumber || i + 1 : i + 1}</i>${icon('play', 'hov')}${icon('pause', 'hpause')}<span class="eqb"><b></b><b></b><b></b></span></span>
     <span class="trk-t">${album ? '' : artOf(t, 80) ? `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">` : `<span class="lib-art" style="width:40px;height:40px">${icon('music')}</span>`}<span><b>${esc(t.Name)}</b><small>${t.ArtistItems?.length ? t.ArtistItems.map((a) => `<a href="#/artist/${a.Id}">${esc(a.Name)}</a>`).join(', ') : esc(by(t))}</small></span></span>
     ${album ? '' : `<span class="trk-al">${t._local ? `<a href="#/lalbum/${encodeURIComponent(albumKey(t._local))}">${esc(t.Album || '')}</a>` : t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album || '')}</a>` : esc(t.Album || '')}</span>`}
     ${heart(t)}<span class="trk-d">${fmtTime(secs(t))}</span>
@@ -413,6 +413,7 @@ function bar() {
 }
 let seeking = false;
 function paint(meta = false) {
+  document.body.classList.toggle('mus-playing', !!player.playing);
   const t = player.now, b = bar();
   b.hidden = !t; document.body.classList.toggle('has-music', !!t); if (!t) return;
   if (meta) {
@@ -721,7 +722,8 @@ document.addEventListener('click', async (e) => {
   const menu = e.target.closest('[data-trk-menu]'); if (menu) { trackMenu(menu); return; }
   const lk = e.target.closest('[data-like]'); if (lk) { toggleLike(lk.dataset.like); return; }
   if (e.target.closest('.trk a')) return; // album and artist links inside a row just go there
-  const row = e.target.closest('.trk[data-tid]'); if (row && !row.closest('dialog')) { const ids = row.closest('[data-ids]').dataset.ids.split(','); setQueue(ids.map((x) => known.get(x)), +row.dataset.i, false); return; }
+  const row = e.target.closest('.trk[data-tid]'); if (row && !row.closest('dialog') && row.classList.contains('on') && player.now?.Id === row.dataset.tid) { toggle(); return; }
+  if (row && !row.closest('dialog')) { const ids = row.closest('[data-ids]').dataset.ids.split(','); setQueue(ids.map((x) => known.get(x)), +row.dataset.i, false); return; }
   const pl = e.target.closest('[data-play-list]'); if (pl) { const ids = pl.dataset.playList.split(','), all = ids.map((x) => known.get(x)); setQueue(all, 0, 'shuf' in pl.dataset); return; }
   const ar = e.target.closest('[data-play-artist]'); if (ar) { const r = await q({ ArtistIds: ar.dataset.playArtist, IncludeItemTypes: AUDIO, SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: '1000' }); setQueue(keep(r.Items || []), 0, 'shuf' in ar.dataset); return; }
   if (e.target.closest('[data-mus-shuffle-all]')) { const r = await q({ IncludeItemTypes: AUDIO, SortBy: 'Random', Limit: '500' }); setQueue(keep(r.Items || []), 0, true); return; }

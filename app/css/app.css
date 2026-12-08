@@ -1597,3 +1597,18 @@ body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 .vol-wrap:hover .mb-vol::-moz-range-thumb{transform:scale(1)}
 .vol-wrap:hover .mb-vol::-webkit-slider-runnable-track{height:6px}
 .trk-head .h-n{text-align:center}.trk-head .h-d{display:flex;justify-content:flex-end}.trk-head span:nth-child(5){text-align:inherit}
+/* Song rows: number → play on hover; the playing song shows moving bars → pause on hover; paused shows its number in amber */
+.trk-n .hpause,.trk-n .eqb{display:none}
+.trk-n .hov,.trk-n .hpause{width:15px;height:15px;fill:var(--text)!important;stroke:none}
+.trk:hover .trk-n i{display:none}.trk:hover .trk-n .hov{display:block}
+.trk.on .trk-n i{display:block;color:var(--amber);font-style:normal}
+.trk.on:hover .trk-n i{display:none}
+body.mus-playing .trk.on .trk-n i{display:none}
+body.mus-playing .trk.on .trk-n .eqb{display:inline-flex}
+body.mus-playing .trk.on:hover .trk-n .eqb,body.mus-playing .trk.on:hover .trk-n .hov{display:none}
+body.mus-playing .trk.on:hover .trk-n .hpause{display:block}
+.eqb{align-items:flex-end;gap:2px;height:14px}.eqb b{width:3px;border-radius:1px;background:var(--amber);animation:eqbar .9s ease-in-out infinite}
+.eqb b:nth-child(2){animation-delay:-.3s}.eqb b:nth-child(3){animation-delay:-.6s}
+@keyframes eqbar{0%,100%{height:30%}50%{height:100%}}
+@media (prefers-reduced-motion:reduce){.eqb b{animation:none;height:70%}}
+.trk.on .trk-t b{color:var(--amber)}
