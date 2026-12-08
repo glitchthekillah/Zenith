@@ -1561,3 +1561,15 @@ body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 .cz-rt{min-width:0}.cz-rt b,.cz-rt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cz-rt small{color:var(--mute);font-size:12px}.cz-rt .cz-bar{margin:5px 0 0;height:3px}
 .cz-pc{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 @media (max-width:760px){.cz-lists{grid-template-columns:1fr}.cz-rail{position:static;display:flex;overflow-x:auto}.cz-feat{flex-direction:column;align-items:flex-start}.cz-tiles{grid-template-columns:1fr}.cz-hero{padding:20px 18px 0}.cz-tabs{margin:0 -18px;padding:0 8px;overflow-x:auto}}
+/* Queue: Now playing / Queue / Recently played */
+.q-tabs{display:flex;gap:4px;margin:-4px 0 6px;flex:none}
+.q-tabs button{padding:6px 10px;border:0;background:none;color:var(--mute);font-weight:600;font-size:13px;cursor:pointer;border-bottom:2px solid transparent}
+.q-tabs button:hover{color:var(--text)}.q-tabs button.on{color:var(--text);border-image:var(--grad) 1;border-bottom:2px solid}
+#mus-np .q-body{flex:1;min-height:0;overflow-y:auto;margin:0 -8px;padding:0 8px}
+.q-h{display:flex;align-items:center;justify-content:space-between;font:700 15px var(--disp);margin:16px 0 6px}
+.q-clear{border:0;background:none;color:var(--mute);font-weight:600;font-size:12.5px;cursor:pointer}.q-clear:hover{color:var(--text);text-decoration:underline}
+.q-row{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;cursor:pointer;position:relative}
+.q-row:hover{background:var(--glass2)}.q-row.on b{color:var(--amber)}
+.q-row>span{flex:1;min-width:0}.q-row b,.q-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.q-row small{color:var(--mute);font-size:12.5px}
+.q-row .q-del{opacity:0;flex:none}.q-row:hover .q-del,.q-row:focus-within .q-del{opacity:1}
+.q-modal .q-body{max-height:65vh;overflow-y:auto}

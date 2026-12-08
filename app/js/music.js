@@ -285,6 +285,7 @@ document.addEventListener('click', async (e) => {
 // Two sources at most: the song playing and the next one, already scheduled to start the moment the first ends.
 const player = {
   ctx: null, gain: null, queue: [], order: [], pos: -1, now: null, playing: false,
+  manual: [], from: '', recent: [], view: 'np', // manual: songs you queued yourself; they play first and stay when you start something else
   cur: null, next: null, // { i, t, buf, src, at (context time the song's 0:00 lands on), off }
   bufs: new Map(),
 };
@@ -304,16 +305,22 @@ function load(t) {
   for (const k of player.bufs.keys()) if (!keepIds.has(k)) player.bufs.delete(k);
   return p;
 }
-const track = (p) => { if (!player.order.length) return null; if (p >= player.order.length) { if (settings.music.repeat !== 'all') return null; p %= player.order.length; } return p < 0 ? null : player.queue[player.order[p]]; };
-const nextPos = () => (settings.music.repeat === 'one' ? player.pos : player.pos + 1 < player.order.length ? player.pos + 1 : settings.music.repeat === 'all' ? 0 : -1);
+const MAN = -2; // "the next song you queued yourself"
+const track = (p) => { if (p === MAN) return player.manual[0] || null; if (!player.order.length) return null; if (p >= player.order.length) { if (settings.music.repeat !== 'all') return null; p %= player.order.length; } return p < 0 ? null : player.queue[player.order[p]]; };
+const nextPos = () => (settings.music.repeat === 'one' ? (player.manualNow ? MAN - 1 : player.pos) : player.manual.length ? MAN : player.pos + 1 < player.order.length ? player.pos + 1 : settings.music.repeat === 'all' ? 0 : -1);
 function stopSources() { for (const s of [player.cur, player.next]) { try { s?.src && (s.src.onended = null, s.src.stop()); } catch {} } player.cur = player.next = null; }
 function startSource(buf, when, off) { const src = ctx().createBufferSource(); src.buffer = buf; src.connect(player.gain); src.start(when, off); return src; }
 
 let token = 0;
-async function playAt(p, off = 0) {
-  const t = track(p); if (!t) return stop();
+const remember = (t) => { player.recent = [t, ...player.recent.filter((x) => x.Id !== t.Id)].slice(0, 50); };
+// given: play this exact song (seeking, resuming, Recently played) without moving through the queue
+async function playAt(p, off = 0, given = null) {
+  if (p === MAN - 1) { given = player.now; } // repeat one on a song you queued
+  const t = given || track(p); if (!t) return stop();
   const my = ++token; stopSources();
-  player.pos = p % player.order.length; player.now = t; player.playing = true; scrobble.start(t); paint(true);
+  if (!given) { if (p === MAN) player.manual.shift(); else player.pos = p % player.order.length; player.manualNow = p === MAN; }
+  if (!given || off === 0) remember(t);
+  player.now = t; player.playing = true; scrobble.start(t); paint(true);
   let buf; try { buf = await load(t); } catch (e) { if (my !== token) return; toast(`Couldn't play ${t.Name}: ${e.message}`, 'err'); return skip(1); }
   if (my !== token) return;
   if (ctx().state === 'suspended') await ctx().resume();
@@ -324,8 +331,8 @@ async function playAt(p, off = 0) {
 }
 // Schedule the next song to begin exactly where this one stops
 async function queueNext(my) {
-  const np = nextPos(); if (np < 0) return;
-  const t = track(np); if (!t) return;
+  const np = nextPos(); if (np === -1) return;
+  const t = np === MAN - 1 ? player.now : track(np); if (!t) return;
   let buf; try { buf = await load(t); } catch { return; }
   if (my !== token || !player.cur) return;
   const when = player.cur.at + player.cur.buf.duration;
@@ -337,33 +344,34 @@ async function queueNext(my) {
 function advance() {
   const n = player.next; if (!n) return ended();
   scrobble.done(player.cur.t, player.cur.buf.duration);
-  player.cur = n; player.next = null; player.pos = n.p; player.now = n.t; scrobble.start(n.t);
+  player.cur = n; player.next = null; if (n.p === MAN) player.manual.shift(); else if (n.p !== MAN - 1) { player.pos = n.p; player.manualNow = false; } else player.manualNow = true; player.now = n.t; remember(n.t); scrobble.start(n.t);
   const my = token; player.cur.src.onended = () => { if (my === token && !player.next) ended(); };
   paint(true); queueNext(my);
 }
-function ended() { if (player.cur) scrobble.done(player.cur.t, player.cur.buf.duration); const np = nextPos(); if (np < 0) { player.playing = false; player.cur = null; paint(); return; } playAt(np); }
+function ended() { if (player.cur) scrobble.done(player.cur.t, player.cur.buf.duration); const np = nextPos(); if (np === -1) { player.playing = false; player.cur = null; paint(); return; } playAt(np); }
 const position = () => (player.cur ? Math.max(0, Math.min(player.cur.buf.duration, ctx().currentTime - player.cur.at)) : 0);
 function toggle() {
   if (!player.now) return;
-  if (!player.cur) return playAt(player.pos);
+  if (!player.cur) return playAt(player.pos, 0, player.now);
   if (player.playing) { ctx().suspend(); player.playing = false; } else { ctx().resume(); player.playing = true; }
   paint();
 }
-function seek(s) { if (player.cur) playAt(player.pos, Math.max(0, Math.min(s, player.cur.buf.duration - 0.2))); }
-function skip(d) { if (d < 0 && position() > 3) return seek(0); const p = player.pos + d; if (p < 0) return seek(0); if (p >= player.order.length && settings.music.repeat !== 'all') return stop(); playAt(p % player.order.length); }
+function seek(s) { if (player.cur) playAt(player.pos, Math.max(0, Math.min(s, player.cur.buf.duration - 0.2)), player.now); }
+function skip(d) { if (d < 0 && position() > 3) return seek(0); if (d > 0 && player.manual.length) return playAt(MAN); const p = player.pos + d; if (p < 0) return seek(0); if (p >= player.order.length && settings.music.repeat !== 'all') return stop(); playAt(p % player.order.length); }
+// Drop the song lined up to follow and line up whatever comes next now
+function resched() { if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; } if (player.cur) { const my = token; player.cur.src.onended = () => { if (my === token && !player.next) ended(); }; queueNext(my); } paint(true); }
 function stop() { token++; stopSources(); player.playing = false; paint(); }
-function setQueue(list, start = 0, shuffle = settings.music.shuffle) {
+function setQueue(list, start = 0, shuffle = settings.music.shuffle, from = '') {
   list = list.filter(Boolean); if (!list.length) return;
+  player.from = from || ($('#view h1')?.textContent || '').trim() || 'this list';
   player.queue = list; player.order = list.map((_, i) => i);
   if (shuffle) { const first = player.order.splice(start, 1)[0]; for (let i = player.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [player.order[i], player.order[j]] = [player.order[j], player.order[i]]; } player.order.unshift(first); start = 0; }
   playAt(start);
   if (document.body.classList.contains('tv')) location.hash = '#/nowplaying'; // no player bar on TV: show the full view
 }
 function addNext(list, now = false) {
-  if (!player.queue.length) return setQueue(list, 0, false);
-  const base = player.queue.length; player.queue.push(...list);
-  player.order.splice(player.pos + 1, 0, ...list.map((_, i) => base + i));
-  if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; queueNext(token); }
+  if (!player.now) return setQueue(list, 0, false);
+  player.manual.unshift(...list); resched();
   toast(now ? 'Playing next' : `Added ${plural(list.length, 'song')} to the queue`, 'ok');
 }
 function setShuffle(onoff) {
@@ -438,13 +446,38 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('previoustrack', () => skip(-1)); ms.setActionHandler('nexttrack', () => skip(1));
   try { ms.setActionHandler('seekto', (e) => seek(e.seekTime)); } catch {}
 }
-function queueDialog() {
-  const rows = player.order.map((qi, p) => { const t = player.queue[qi]; return `<div class="trk${p === player.pos ? ' on' : ''}" data-qpos="${p}" tabindex="0"><span class="trk-n">${p === player.pos ? icon('play') : p + 1}</span><span class="trk-t"><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span><span class="trk-d">${fmtTime(secs(t))}</span>${p > player.pos ? `<button class="icon-btn small" data-qdel="${p}" aria-label="Remove">${icon('x')}</button>` : '<span></span>'}</div>`; }).join('');
-  const d = modal(`<h2>Queue</h2><div class="trk-list q">${rows}</div>`, { wide: true });
-  d.addEventListener('click', (e) => {
-    const del = e.target.closest('[data-qdel]'); if (del) { player.order.splice(+del.dataset.qdel, 1); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; queueNext(token); } d.close(); queueDialog(); return; }
-    const r = e.target.closest('[data-qpos]'); if (r) { playAt(+r.dataset.qpos); d.close(); }
-  });
+// Up next, Spotify style: what you queued yourself, then the rest of what you're playing
+function upcoming(n = 60) {
+  const out = player.manual.slice(0, n).map((t, i) => ({ t, man: i }));
+  for (let p = player.pos + 1; p < player.order.length && out.length < n; p++) out.push({ t: player.queue[player.order[p]], pos: p });
+  return out;
+}
+const qRow = (t, attr, del) => { const a = artOf(t, 96); return `<div class="lib-row q-row" ${attr} tabindex="0">${a ? `<img class="lib-art" src="${esc(a)}" alt="" loading="lazy">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span>${del ? `<button class="icon-btn small q-del" ${del} aria-label="Remove from queue" title="Remove">${icon('x')}</button>` : ''}</div>`; };
+function queueHTML(view = player.view) {
+  if (view === 'recent') return player.recent.length ? `<div class="q-sec">${player.recent.map((t, i) => qRow(t, `data-qrec="${i}"`)).join('')}</div>` : '<p class="hint">Songs you play show up here.</p>';
+  const t = player.now; if (!t) return '<p class="hint">Nothing playing.</p>';
+  const ctxUp = []; for (let p = player.pos + 1; p < player.order.length && ctxUp.length < 80; p++) ctxUp.push(p);
+  return `<h4 class="q-h">Now playing</h4><div class="q-sec">${qRow(t, 'class="on"').replace('class="lib-row q-row" class="on"', 'class="lib-row q-row on"')}</div>
+    ${player.manual.length ? `<h4 class="q-h">Next in queue <button class="q-clear" data-qclear>Clear queue</button></h4><div class="q-sec">${player.manual.map((m, i) => qRow(m, `data-qman="${i}"`, `data-qmdel="${i}"`)).join('')}</div>` : ''}
+    ${ctxUp.length ? `<h4 class="q-h">Next from: ${esc(player.from || 'your list')}</h4><div class="q-sec">${ctxUp.map((p) => qRow(player.queue[player.order[p]], `data-qpos="${p}"`, `data-qdel="${p}"`)).join('')}</div>` : ''}`;
+}
+const qTabs = (v) => `<div class="q-tabs">${[['np', 'Now playing'], ['queue', 'Queue'], ['recent', 'Recently played']].map(([k, l]) => `<button class="${k === v ? 'on' : ''}" data-npv="${k}">${l}</button>`).join('')}</div>`;
+function queueDialog(view = 'queue') {
+  const d = modal(`<div class="q-modal">${qTabs(view).replace('<button class="" data-npv="np">Now playing</button>', '')}<div class="q-body">${queueHTML(view)}</div></div>`, { wide: true });
+  d.dataset.qview = view;
+  const again = () => { d.querySelector('.q-body').innerHTML = queueHTML(d.dataset.qview); d.querySelectorAll('[data-npv]').forEach((b) => b.classList.toggle('on', b.dataset.npv === d.dataset.qview)); };
+  d.addEventListener('click', (e) => { const v = e.target.closest('[data-npv]'); if (v) { d.dataset.qview = v.dataset.npv; again(); return; } if (queueClick(e)) setTimeout(again, 0); });
+}
+// Clicks inside any queue list. True when the queue changed.
+function queueClick(e) {
+  const g = (k) => e.target.closest(`[${k}]`)?.getAttribute(k);
+  if (g('data-qclear') != null) { player.manual = []; resched(); return true; }
+  let v = g('data-qmdel'); if (v != null) { e.stopPropagation(); player.manual.splice(+v, 1); resched(); return true; }
+  v = g('data-qdel'); if (v != null) { e.stopPropagation(); if (+v > player.pos) player.order.splice(+v, 1); resched(); return true; }
+  v = g('data-qman'); if (v != null) { player.manual.splice(0, +v); playAt(MAN); return true; }
+  v = g('data-qrec'); if (v != null) { const t = player.recent[+v]; if (t) playAt(player.pos, 0, t); return true; }
+  v = g('data-qpos'); if (v != null) { playAt(+v); return true; }
+  return false;
 }
 
 // ── Lyrics: from Jellyfin (it reads .lrc files and lyrics in tags), or from your own files. Timed lyrics follow the song ──
@@ -547,15 +580,16 @@ function paintNP() {
   let np = $('#mus-np'); const t = player.now;
   if (!document.body.classList.contains('mus-np-on') || !t) { np?.remove(); return; }
   if (!np) { np = document.createElement('aside'); np.id = 'mus-np'; document.body.append(np); }
+  if (player.view !== 'np') { np.dataset.for = ''; delete np.dataset.lyr; const sc = np.querySelector('.q-body')?.scrollTop || 0; np.innerHTML = `${qTabs(player.view)}<div class="q-body">${queueHTML()}</div>`; np.querySelector('.q-body').scrollTop = sc; return; }
   if (np.dataset.for !== t.Id) {
     np.dataset.for = t.Id; const art = artOf(t, 600);
-    np.innerHTML = `<b class="np-h">${esc(t.Album || 'Now playing')}</b>${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
+    np.innerHTML = `${qTabs('np')}<b class="np-h">${esc(t.Album || 'Now playing')}</b>${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
       <div class="np-row"><span><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span>${heart(t)}</div>
       <a class="np-lyr" href="#/nowplaying" hidden><b>Lyrics</b><div></div></a><div class="np-up"></div>`;
     lyricsOf(t).then((l) => { if (np.dataset.for !== t.Id || !l) return; np.querySelector('.np-lyr').hidden = false; np.dataset.lyr = 1; sideLyr(); });
   }
-  const up = player.order.slice(player.pos + 1, player.pos + 4).map((qi) => player.queue[qi]).filter(Boolean);
-  np.querySelector('.np-up').innerHTML = up.length ? `<b class="np-h">Next in queue</b>${up.map((u, i) => `<div class="lib-row" data-qpos="${player.pos + 1 + i}">${artOf(u, 96) ? `<img class="lib-art" src="${esc(artOf(u, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span></div>`).join('')}` : '';
+  const up = upcoming(3);
+  np.querySelector('.np-up').innerHTML = up.length ? `<b class="np-h">${player.manual.length ? 'Next in queue' : `Next from: ${esc(player.from || 'your list')}`}</b>${up.map(({ t: u, man, pos }) => `<div class="lib-row" ${man != null ? `data-qman="${man}"` : `data-qpos="${pos}"`}>${artOf(u, 96) ? `<img class="lib-art" src="${esc(artOf(u, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span></div>`).join('')}` : '';
 }
 // The lyrics preview on the right shows the current line and the two after it
 function sideLyr() {
@@ -566,7 +600,7 @@ function sideLyr() {
 }
 setInterval(() => { if (player.playing) sideLyr(); }, 500);
 addEventListener('hashchange', () => setTimeout(paintSide, 0));
-document.addEventListener('click', (e) => { const f = e.target.closest('[data-libf]'); if (f) { libFilter = f.dataset.libf; settings.music.libFilter = libFilter; save(); paintSide(); } const qp = e.target.closest('#mus-np [data-qpos]'); if (qp) playAt(+qp.dataset.qpos); });
+document.addEventListener('click', (e) => { const f = e.target.closest('[data-libf]'); if (f) { libFilter = f.dataset.libf; settings.music.libFilter = libFilter; save(); paintSide(); } const v = e.target.closest('#mus-np [data-npv]'); if (v) { player.view = v.dataset.npv; paintNP(); return; } if (e.target.closest('#mus-np') && queueClick(e) && player.view !== 'np') paintNP(); });
 setTimeout(paintSide, 500);
 
 // ── Now playing: the full-screen view (phones tap the bar; TVs get here from the Music page) ──
@@ -579,9 +613,9 @@ function paintNow() {
   v.querySelector('.np-bg').style.backgroundImage = art ? `url("${art.replace(/"/g, '')}")` : '';
   v.querySelector('h1').textContent = t.Name;
   v.querySelector('.np-by').innerHTML = `${t.ArtistItems?.[0] ? `<a href="#/artist/${t.ArtistItems[0].Id}">${esc(by(t))}</a>` : esc(by(t))}${t.Album ? ` · ${t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album)}</a>` : esc(t.Album)}` : ''}`;
-  const up = player.order.slice(player.pos + 1, player.pos + 6).map((qi) => player.queue[qi]);
+  const up = upcoming(5);
   paintLyrics();
-  v.querySelector('.np-next').innerHTML = up.length ? `<h3>Up next</h3>${up.map((u, i) => `<div class="trk" data-qpos="${player.pos + 1 + i}" tabindex="0"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span><span class="trk-d">${fmtTime(secs(u))}</span><span></span></div>`).join('')}` : '';
+  v.querySelector('.np-next').innerHTML = up.length ? `<h3>Up next</h3>${up.map(({ t: u, man, pos }, i) => `<div class="trk" ${man != null ? `data-qman="${man}"` : `data-qpos="${pos}"`} tabindex="0"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span><span class="trk-d">${fmtTime(secs(u))}</span><span></span></div>`).join('')}` : '';
 }
 route('nowplaying', () => {
   if (!player.now) return `<div class="empty"><h2>Nothing playing</h2><p>Pick an album, a playlist or shuffle everything.</p><a class="btn gold" href="#/music">Open Music</a></div>`;
@@ -590,7 +624,7 @@ route('nowplaying', () => {
     <div class="np-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div><span class="np-time"></span>${ctl()}
     <div class="np-more"><button class="btn" data-mb="queue">${icon('list')} Queue</button><button class="btn" data-lyr hidden>${icon('mic')} Lyrics</button></div><div class="np-next"></div><div class="np-lyrics" hidden></div></div></div>`;
 });
-document.addEventListener('click', (e) => { const r = e.target.closest('#np-view [data-qpos]'); if (r) playAt(+r.dataset.qpos); }, true);
+document.addEventListener('click', (e) => { if (e.target.closest('#np-view .np-next')) queueClick(e); }, true);
 
 // ── Playlists (kept on your Jellyfin server, so they show up in every app) ──
 // Jellyfin playlists live on the server; Zenith playlists live in the app (synced with your Zenith account) and can mix server songs with files on this computer
@@ -649,7 +683,7 @@ function playlistItems(ids) {
 }
 let playlistCache = null;
 const refreshPlaylists = () => (jf.ready() ? playlists().then((l) => (playlistCache = l)).catch(() => {}) : null);
-function queueAdd(list) { if (!player.queue.length) return setQueue(list, 0, false); const base = player.queue.length; player.queue.push(...list); player.order.push(...list.map((_, i) => base + i)); toast(list.length > 1 ? `Added ${plural(list.length, 'song')} to the queue` : 'Added to the queue', 'ok'); }
+function queueAdd(list) { if (!player.now) return setQueue(list, 0, false); player.manual.push(...list); resched(); toast(list.length > 1 ? `Added ${plural(list.length, 'song')} to the queue` : 'Added to the queue', 'ok'); }
 function songMenu(x, y, t, row) {
   refreshPlaylists();
   const items = [['Play next', 'nextep', () => addNext([t], true)], ['Add to queue', 'list', () => queueAdd([t])], ['Add to playlist', 'plus', null, playlistItems([t.Id])], '-'];
@@ -683,7 +717,7 @@ document.addEventListener('contextmenu', (e) => {
 // ── Clicks ─────────────────────────────────────────────────────────────
 document.addEventListener('click', async (e) => {
   const mb = e.target.closest('[data-mb]');
-  if (mb) { const a = mb.dataset.mb; if (a === 'play') toggle(); else if (a === 'prev') skip(-1); else if (a === 'next') skip(1); else if (a === 'shuffle') setShuffle(!settings.music.shuffle); else if (a === 'repeat') { settings.music.repeat = { off: 'all', all: 'one', one: 'off' }[settings.music.repeat]; save(); paint(); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; } queueNext(token); } else if (a === 'queue') queueDialog(); else if (a === 'close') { stop(); player.now = null; player.queue = []; player.order = []; paint(); } return; }
+  if (mb) { const a = mb.dataset.mb; if (a === 'play') toggle(); else if (a === 'prev') skip(-1); else if (a === 'next') skip(1); else if (a === 'shuffle') setShuffle(!settings.music.shuffle); else if (a === 'repeat') { settings.music.repeat = { off: 'all', all: 'one', one: 'off' }[settings.music.repeat]; save(); paint(); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; } queueNext(token); } else if (a === 'queue') { if (document.body.classList.contains('mus-np-on')) { player.view = player.view === 'queue' ? 'np' : 'queue'; paintNP(); } else queueDialog(); } else if (a === 'close') { stop(); player.now = null; player.queue = []; player.order = []; player.manual = []; paint(); } return; }
   const menu = e.target.closest('[data-trk-menu]'); if (menu) { trackMenu(menu); return; }
   const lk = e.target.closest('[data-like]'); if (lk) { toggleLike(lk.dataset.like); return; }
   if (e.target.closest('.trk a')) return; // album and artist links inside a row just go there
@@ -695,7 +729,7 @@ document.addEventListener('click', async (e) => {
   const add = e.target.closest('[data-add-pl]'); if (add) return pickPlaylist(add.dataset.addPl);
   const del = e.target.closest('[data-pl-delete]'); if (del && await confirmBox('Delete this playlist? The songs stay in your library.', 'Delete')) { try { await jf.music(`/Items/${del.dataset.plDelete}`, { method: 'DELETE' }); toast('Playlist deleted', 'ok'); location.hash = '#/music/playlists'; } catch (x) { toast(x.message, 'err'); } }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.trk[data-tid],.trk[data-qpos]')) e.target.click(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.trk[data-tid],.trk[data-qpos],.trk[data-qman],.q-row')) e.target.click(); });
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-mb-seek]')) { seeking = true; const d = player.cur?.buf.duration || 0, txt = `${fmtTime((e.target.value / 1000) * d)} / ${fmtTime(d)}`; $$('#mus-bar .mb-time,#np-view .np-time').forEach((x) => (x.textContent = txt)); e.target.nextElementSibling && (e.target.nextElementSibling.style.width = `${e.target.value / 10}%`); }
   if (e.target.matches('.mb-vol')) { settings.music.volume = e.target.value / 100; if (player.gain) player.gain.gain.value = settings.music.volume; }
