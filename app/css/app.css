@@ -1614,3 +1614,26 @@ body.mus-playing .trk.on:hover .trk-n .hpause{display:block}
 .trk.on .trk-t b{color:var(--amber)}
 body.has-music #toasts{bottom:112px}body.has-music .toast{padding:8px 14px;font-size:13.5px}
 #mus-np .lib-row{min-width:0;overflow:hidden}#mus-np .lib-row>span{min-width:0;flex:1}#mus-np .lib-row b,#mus-np .lib-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mus-np .np-row small{display:block}
+/* ── Music: one connected shell, like Spotify. Library | main view | now playing, all the same height,
+   8px apart, each its own rounded panel; the main view scrolls inside its panel ── */
+body.mus-mode{--gap:8px;--lib-w:300px;--np-w:340px;--bar-h:88px}
+body.mus-mode #app{overflow:hidden}
+body.mus-mode #mus-lib,body.mus-np-on #mus-np,body.mus-mode #view{position:fixed;top:var(--mus-top,92px);bottom:calc(var(--bar-h) + var(--gap));border-radius:12px;background:var(--panel);border:1px solid var(--line);backdrop-filter:var(--blur)}
+body.mus-mode:not(.has-music) #mus-lib,body.mus-mode:not(.has-music) #view{bottom:var(--gap)}
+body.mus-mode #mus-lib{left:var(--gap);width:var(--lib-w)}
+body.mus-np-on #mus-np{right:var(--gap);width:var(--np-w);padding:14px 16px}
+body.mus-mode #view{left:calc(var(--gap) * 2 + var(--lib-w));right:var(--gap);overflow-y:auto;overflow-x:hidden;padding:0 24px 32px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+body.mus-np-on #view{right:calc(var(--gap) * 2 + var(--np-w))}
+body.has-music.mus-mode #view{padding-bottom:32px}
+body.mus-mode #view>.page-head:first-child,body.mus-mode #view>.chips:first-child{margin-top:20px}
+/* The header band runs edge to edge across the top of the main panel and fades into the button strip */
+body.mus-mode .mus-hero.banded{margin:0 -24px;padding:64px 28px 26px;border-radius:0}
+body.mus-mode .mus-hero.banded::after{background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.22))}
+body.mus-mode .mus-bar{margin:0 -24px 8px;padding:20px 28px;border:0;border-radius:0;background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 140px),linear-gradient(180deg,rgba(140,107,255,.10),transparent 200px)}
+body.mus-mode .mus-bar .btn.gold{width:56px;height:56px;padding:0;font-size:0;gap:0;border-radius:50%}
+body.mus-mode .mus-bar .btn.gold .i{width:22px;height:22px;margin-left:3px}
+body.mus-mode .mus-bar .btn:not(.gold){background:none;border-color:transparent;color:var(--mute)}body.mus-mode .mus-bar .btn:not(.gold):hover{color:var(--text);background:var(--glass)}
+/* Song table header sticks to the top of the panel while you scroll */
+body.mus-mode .trk-head{position:sticky;top:0;z-index:3;margin:0 -24px 4px;padding:10px 32px;background:var(--panel);backdrop-filter:var(--blur)}
+@media (max-width:1180px){body.mus-np-on #view{right:var(--gap)}}
+@media (max-width:860px){body.mus-mode #view{left:var(--gap)}}

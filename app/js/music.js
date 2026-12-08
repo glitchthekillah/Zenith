@@ -759,7 +759,7 @@ document.addEventListener('change', (e) => {
 window.zenithMusicPause = () => { if (player.playing) toggle(); };
 export const musicPlayer = { toggle, get playing() { return player.playing; } };
 // The side panels start just under the top bar, wherever it ends up (title bar, wrapped nav, zoom)
-{ const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 12) + 'px'); };
+{ const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 8) + 'px'); };
   addEventListener('resize', fit); setTimeout(fit, 0); new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) setTimeout(() => { const t = document.querySelector('.top'); if (t) new ResizeObserver(fit).observe(t); }, 0); }
 // Album, artist and playlist pages: the header sits on its own band tinted by the cover, and the
@@ -768,6 +768,7 @@ export const musicPlayer = { toggle, get playing() { return player.playing; } };
     const h = document.querySelector('#view .mus-hero:not(.banded)'); if (!h) return; h.classList.add('banded');
     const img = h.querySelector('img.mus-cover'); if (img) h.style.setProperty('--hero-img', `url("${img.src.replace(/"/g, '%22')}")`);
     if (h.querySelector('.mus-cover.liked')) h.classList.add('liked');
+    const h1 = h.querySelector('h1'), n = h1?.textContent.length || 0; if (h1) h1.style.fontSize = n > 44 ? 'clamp(28px,3vw,40px)' : n > 24 ? 'clamp(34px,4vw,56px)' : '';
     const acts = h.querySelector('.acts'); if (acts) { const bar = document.createElement('div'); bar.className = 'mus-bar'; bar.append(acts); h.after(bar); }
   };
   const go = () => { const v = document.getElementById('view'); if (!v) return setTimeout(go, 200); new MutationObserver(band).observe(v, { childList: true }); band(); }; go(); }
