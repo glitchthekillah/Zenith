@@ -21,6 +21,30 @@ import { watch as watchBlurhash } from './blurhash.js';
 applyStyle(); applyTheme(); applySky(); applyAccent();
 watchBlurhash();
 document.body.classList.toggle('calm', settings.app.liveSky === false);
+// Some machines (Linux with NVIDIA's driver, older laptops) can't keep up with the glassy blur and the moving sky.
+// Watch the frame rate for a while: if it stays low, switch to lighter effects, and stop the sky moving if that
+// isn't enough. Remembered on this device; Settings > Look turns the sky back on.
+{
+  try { if (localStorage.getItem('zenith-lowfx') === '1') document.body.classList.add('lowfx'); } catch {}
+  let frames = 0, t0 = 0, bad = 0, checks = 0;
+  const busy = () => document.hidden || !document.hasFocus() || document.body.classList.contains('playing') || document.body.classList.contains('calm');
+  const tick = (now) => {
+    if (busy()) { t0 = 0; frames = 0; if (checks < 40) setTimeout(() => requestAnimationFrame(tick), 2000); return; }
+    if (!t0) t0 = now; frames++;
+    if (now - t0 >= 3000) {
+      const fps = (frames * 1000) / (now - t0); frames = 0; t0 = 0; checks++;
+      if (fps < 40) bad++; else bad = Math.max(0, bad - 1);
+      if (bad >= 2) {
+        bad = 0;
+        if (!document.body.classList.contains('lowfx')) { document.body.classList.add('lowfx'); try { localStorage.setItem('zenith-lowfx', '1'); } catch {} }
+        else { document.body.classList.add('calm'); settings.app.liveSky = false; save(); toast('Zenith paused the moving background to keep things smooth. Turn it back on in Settings > Look.'); return; }
+      }
+      if (checks >= 40) return;   // about two minutes of watching is enough
+    }
+    requestAnimationFrame(tick);
+  };
+  setTimeout(() => requestAnimationFrame(tick), 4000);
+}
 migrate(save); migrateStyle(save);
 loadAvatar().then(() => { if (!$('#top').hidden) topBar(); });
 

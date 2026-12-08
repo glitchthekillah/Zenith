@@ -1768,3 +1768,7 @@ dialog.modal:has(.czed) .modal-x{z-index:3;top:12px;right:12px;background:rgba(0
 .cz-search input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--text);font:500 14px Inter,sans-serif;outline:none}
 .cz-sel{width:190px}.cz-sel .zpick-btn{height:42px}.cz-sel .zpick i,.cz-sel .zpick-list i{display:none}.cz-sel .zpick-list{max-height:320px;overflow-y:auto}
 .cz-count{color:var(--mute);font-size:13px;margin-left:auto}
+/* Lighter effects for machines that can't keep up: no glass blur (the most expensive thing to draw), solid panels instead */
+body.lowfx{--glass:rgba(24,22,34,.9);--glass2:rgba(36,33,48,.94);--panel:rgba(16,14,24,.97);--blur:none}
+body.lowfx *,body.lowfx *::before,body.lowfx *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.lowfx .top{background:rgba(14,13,22,.97)}
