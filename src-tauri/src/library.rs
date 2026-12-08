@@ -12,6 +12,7 @@ pub const AUDIO: &[&str] = &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", 
 pub const VIDEO: &[&str] = &["mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "ts", "m2ts"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Entry {
     pub id: String,
     pub kind: String, // "audio" or "video"
@@ -29,7 +30,11 @@ pub struct Entry {
     pub art: bool,
     pub size: u64,
     pub mtime: u64,
+    pub subs: Vec<Sub>, // subtitle files next to a video ("Movie.srt", "Movie.en.srt")
 }
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Sub { pub path: String, pub lang: String, pub label: String }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Library {
@@ -99,8 +104,43 @@ pub fn read_entry(p: &Path, folder: &str) -> Entry {
         }
         if !e.art { e.art = folder_art(p).is_some(); }
     }
+    if kind == "video" {
+        if let Ok(f) = lofty::read_from_path(p) { use lofty::prelude::*; e.duration = f.properties().duration().as_secs_f64(); }
+        e.subs = sidecar_subs(p);
+    }
     if e.album_artist.is_empty() { e.album_artist = e.artist.clone(); }
     e
+}
+
+// Subtitle files beside a video: same name, optionally with a language ("Film.srt", "Film.en.srt", "Film.English.forced.vtt")
+pub fn sidecar_subs(video: &Path) -> Vec<Sub> {
+    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().to_string())) else { return Vec::new() };
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir(dir) else { return out };
+    for e in rd.flatten() {
+        let p = e.path();
+        let ext = ext_of(&p);
+        if !matches!(ext.as_str(), "srt" | "vtt") { continue; }
+        let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        if !(name == stem || name.starts_with(&format!("{stem}."))) { continue; }
+        let tag = name[stem.len()..].trim_start_matches('.').to_string();
+        let lang = tag.split('.').next().unwrap_or("").to_string();
+        let label = if tag.is_empty() { "Subtitles".to_string() } else { tag.replace('.', " ") };
+        out.push(Sub { path: p.to_string_lossy().to_string(), lang, label });
+    }
+    out.sort_by(|a, b| a.label.cmp(&b.label));
+    out
+}
+// SRT to WebVTT (the player reads VTT): a header, and dots instead of commas in the times
+pub fn to_vtt(text: &str) -> String {
+    let t = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    if t.trim_start().starts_with("WEBVTT") { return t; }
+    let mut out = String::from("WEBVTT\n\n");
+    for line in t.lines() {
+        if line.contains("-->") { out.push_str(&line.replace(',', ".")); } else { out.push_str(line); }
+        out.push('\n');
+    }
+    out
 }
 
 // cover.jpg / folder.jpg next to the songs, when the files have no picture inside
@@ -134,7 +174,7 @@ pub fn scan(folders: &[String], old: &[Entry]) -> Vec<Entry> {
             if let Some(k) = known.get(ps.as_ref()) {
                 if let Ok(m) = fs::metadata(&p) {
                     let mt = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-                    if m.len() == k.size && mt == k.mtime { out.push((*k).clone()); continue; }
+                    if m.len() == k.size && mt == k.mtime { let mut e = (*k).clone(); if e.kind == "video" { e.subs = sidecar_subs(&p); } out.push(e); continue; }
                 }
             }
             out.push(read_entry(&p, f));
@@ -183,6 +223,14 @@ mod tests {
         assert_eq!(from_name(Path::new("/m/03 - Airbag.flac")), (String::new(), "Airbag".into(), 3));
         assert_eq!(from_name(Path::new("/m/Radiohead - Lucky.mp3")), ("Radiohead".into(), "Lucky".into(), 0));
         assert_eq!(from_name(Path::new("/m/1989.mp3")).1, "1989"); // a year-like name isn't a track number
+    }
+    #[test]
+    fn subtitles() {
+        let dir = std::env::temp_dir().join("zenith-sub-test"); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap();
+        for n in ["Film.mp4", "Film.srt", "Film.en.forced.srt", "Other.srt", "Film.txt"] { fs::write(dir.join(n), "1\n00:00:01,000 --> 00:00:02,500\nHi\n").unwrap(); }
+        let s = sidecar_subs(&dir.join("Film.mp4"));
+        assert_eq!(s.len(), 2); assert_eq!(s[1].lang, "en"); assert_eq!(s[1].label, "en forced");
+        assert!(to_vtt("1\r\n00:00:01,000 --> 00:00:02,500\r\nHi\r\n").contains("00:00:01.000 --> 00:00:02.500"));
     }
     #[test]
     fn ranges() {

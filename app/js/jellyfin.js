@@ -102,8 +102,8 @@ export const segments = (id) => api(`/MediaSegments/${id}`).then((r) => r.Items 
 
 // Images
 export function img(it, type = 'Primary', w = 400) {
-  if (!it) return '';
-  const base = SI(it).url;
+  if (!it || it._local) return '';
+  const base = SI(it)?.url; if (!base) return '';
   if (type === 'Backdrop') {
     if (it.BackdropImageTags?.length) return `${base}/Items/${it.Id}/Images/Backdrop?tag=${it.BackdropImageTags[0]}&maxWidth=${w}&quality=85`;
     if (it.ParentBackdropImageTags?.length) return `${base}/Items/${it.ParentBackdropItemId}/Images/Backdrop?tag=${it.ParentBackdropImageTags[0]}&maxWidth=${w}&quality=85`;

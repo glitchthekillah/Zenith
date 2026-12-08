@@ -152,7 +152,7 @@ async function filesPage() {
   return `${head('Music', 'On this computer', `<div class="acts" style="margin-top:12px"><button class="btn gold" data-lib-add>${icon('plus')} Add a folder</button>${lib?.folders.length ? `<button class="btn" data-lib-scan>${icon('refresh')} Rescan</button>${songs.length ? `<button class="btn" data-play-local-all>${icon('shuffle')} Shuffle all</button>` : ''}` : ''}</div>`)}${chips('files')}
     ${lib?.folders.length ? `<div class="lib-folders">${lib.folders.map((f) => `<span class="chip">${icon('book')} ${esc(f)} <button class="icon-btn small" data-lib-rm="${esc(f)}" aria-label="Remove folder">${icon('x')}</button></span>`).join('')}</div><p class="hint">${plural(songs.length, 'song')} and ${plural(vids.length, 'video')}${lib.scanned ? `, checked ${new Date(lib.scanned * 1000).toLocaleString()}` : ''}. Zenith only reads these folders, it never changes your files.</p>` : '<div class="empty"><h2>Add your music and videos</h2><p>Pick the folders where you keep them. Zenith reads the song tags and cover art, and plays them with the same gapless player.</p></div>'}
     ${al.length ? `<section class="row"><div class="row-head"><h3>Albums</h3></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div></section>` : ''}
-    ${vids.length ? `<section class="row"><div class="row-head"><h3>Videos</h3></div><div class="vid-list">${vids.map((v) => `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(v.title)}</b><small>${esc(v.path)}</small></span>${icon('play')}</button>`).join('')}</div></section>` : ''}`;
+    ${vids.length ? `<section class="row"><div class="row-head"><h3>Videos</h3></div><div class="vid-list">${vids.map((v) => { const at = (settings.localResume || {})[v.id]; return `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(v.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div></section>` : ''}`;
 }
 route('lalbum', async (key) => {
   await library(); key = decodeURIComponent(key);
@@ -162,11 +162,15 @@ route('lalbum', async (key) => {
   return `<div class="mus-hero">${art ? `<img class="mus-cover" src="${esc(art)}" alt="">` : `<div class="mus-cover ph">${icon('music')}</div>`}<div><span class="kicker">Album · on this computer</span><h1>${esc(a.Album || 'Unknown album')}</h1><p>${esc(a.AlbumArtist || '')}${a.ProductionYear ? ` · ${a.ProductionYear}` : ''} · ${plural(list.length, 'song')} · ${fmtTime(total)}</p>
     <div class="acts"><button class="btn gold" data-play-list="${ids}">${icon('play')} Play</button><button class="btn" data-play-list="${ids}" data-shuf>${icon('shuffle')} Shuffle</button><button class="btn" data-add-pl="${ids}">${icon('plus')} Add to playlist</button></div></div></div>${trackRows(list, { album: true })}`;
 });
-function playVideo(id) {
+// Videos play in Zenith's full video player: resume, subtitles (files beside the video), speed, skip, picture in picture, mini player.
+// The videos after it in the same folder are queued, so a folder of episodes plays like a show.
+const asVideo = (e) => ({ Id: 'local:' + e.id, Name: e.title, Type: 'Movie', RunTimeTicks: Math.round((e.duration || 0) * 1e7), _local: e });
+async function playVideo(id) {
   const e = LIB?.entries.find((x) => x.id === id); if (!e) return;
-  if (player.playing) toggle();
-  const d = modal(`<h2>${esc(e.title)}</h2><video class="lvid" controls autoplay src="${LOCAL_BASE}/file/${e.id}"></video><p class="hint lvid-err" hidden>This video's format doesn't play inside Zenith yet. <button class="btn small" data-lvid-open="${esc(e.path)}">Open it in your video player</button></p>`, { wide: true });
-  const v = d.querySelector('video'); v.addEventListener('error', () => { d.querySelector('.lvid-err').hidden = false; v.hidden = true; });
+  const same = LIB.entries.filter((x) => x.kind === 'video' && x.path.replace(/[\\/][^\\/]*$/, '') === e.path.replace(/[\\/][^\\/]*$/, '')).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  const after = same.slice(same.findIndex((x) => x.id === id) + 1).map(asVideo);
+  try { await (await import('./player.js')).play(asVideo(e), { queue: after }); }
+  catch (x) { toast(`Couldn't play this video here: ${x.message}`, 'err'); }
 }
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-lib-add]')) { const b = e.target.closest('[data-lib-add]'); b.disabled = true; b.textContent = 'Scanning…'; try { const r = await desktop.libraryAdd(); if (r) { LIB = r; toast(`Found ${plural(r.entries.length, 'file')}`, 'ok'); } } catch (x) { toast(String(x?.message || x), 'err'); } location.hash = '#/music/files?' + Date.now(); return; }
@@ -174,7 +178,6 @@ document.addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-lib-rm]'); if (rm) { LIB = await desktop.libraryRemove(rm.dataset.libRm); location.hash = '#/music/files?' + Date.now(); return; }
   if (e.target.closest('[data-play-local-all]')) { setQueue(keep(LIB.entries.filter((x) => x.kind === 'audio').map(asTrack)), 0, true); return; }
   const lv = e.target.closest('[data-lvid]'); if (lv) { playVideo(lv.dataset.lvid); return; }
-  const op = e.target.closest('[data-lvid-open]'); if (op) { desktop?.open(op.dataset.lvidOpen); return; }
   const zd = e.target.closest('[data-zl-delete]'); if (zd && await confirmBox('Delete this playlist? The songs stay where they are.', 'Delete')) { settings.music.lists = settings.music.lists.filter((x) => x.id !== zd.dataset.zlDelete); save(); location.hash = '#/music/playlists'; }
 });
 

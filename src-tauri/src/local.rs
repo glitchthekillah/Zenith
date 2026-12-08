@@ -57,11 +57,27 @@ pub async fn library_add(app: AppHandle) -> Result<Option<Library>, String> {
     { let _ = app; Err("Local folders work in the Windows, Mac and Linux apps for now.".into()) }
 }
 
+// Opens a library file in the system's own app for it (only files a scan found)
+#[tauri::command]
+pub fn library_open(app: AppHandle, id: String) -> bool {
+    let path = app.state::<Local>().0.lock().ok().and_then(|l| l.entries.iter().find(|e| e.id == id).map(|e| e.path.clone()));
+    #[cfg(desktop)]
+    if let Some(p) = path { use tauri_plugin_opener::OpenerExt; return app.opener().open_path(p, None::<&str>).is_ok(); }
+    #[cfg(mobile)]
+    let _ = path;
+    false
+}
+
 // zlocal://localhost/file/<id> and /art/<id> (on Windows and Android: http://zlocal.localhost/...)
 pub fn protocol(app: &AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let resp = |status: u16, mime: &str, body: Vec<u8>| Response::builder().status(status).header("Content-Type", mime).header("Access-Control-Allow-Origin", "*").header("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges").header("Accept-Ranges", "bytes").body(body).unwrap();
     let path = req.uri().path().trim_start_matches('/').to_string();
     let Some((what, id)) = path.split_once('/') else { return resp(404, "text/plain", b"Not found".to_vec()) };
+    if what == "sub" {
+        let (vid, n) = id.split_once('.').unwrap_or((id, "0"));
+        let sub = app.state::<Local>().0.lock().ok().and_then(|l| l.entries.iter().find(|e| e.id == vid).and_then(|e| e.subs.get(n.parse::<usize>().unwrap_or(0)).map(|s| s.path.clone())));
+        return match sub.and_then(|p| std::fs::read(p).ok()) { Some(b) => resp(200, "text/vtt; charset=utf-8", library::to_vtt(&String::from_utf8_lossy(&b)).into_bytes()), None => resp(404, "text/plain", Vec::new()) };
+    }
     let file = app.state::<Local>().0.lock().ok().and_then(|l| l.entries.iter().find(|e| e.id == id).map(|e| e.path.clone()));
     let Some(file) = file else { return resp(404, "text/plain", b"Not in your library".to_vec()) };
     let p = Path::new(&file);

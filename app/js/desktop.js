@@ -43,6 +43,7 @@
     libraryScan: () => invoke('library_scan'),
     libraryAdd: () => invoke('library_add'),
     libraryRemove: (folder) => invoke('library_remove', { folder }),
+    libraryOpen: (id) => invoke('library_open', { id }),
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     focused: () => focused,
   };
