@@ -1612,3 +1612,4 @@ body.mus-playing .trk.on:hover .trk-n .hpause{display:block}
 @keyframes eqbar{0%,100%{height:30%}50%{height:100%}}
 @media (prefers-reduced-motion:reduce){.eqb b{animation:none;height:70%}}
 .trk.on .trk-t b{color:var(--amber)}
+body.has-music #toasts{bottom:112px}body.has-music .toast{padding:8px 14px;font-size:13.5px}
