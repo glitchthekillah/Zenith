@@ -1,4 +1,5 @@
 import PORTAL from './portal.js';
+import * as hub from './hub.js';
 // Zenith accounts API. Plain web standards (Request, Response, crypto.subtle) and SQLite, so it runs on
 // Cloudflare Workers + D1 today and on any server with workerd/Node + SQLite later without changes.
 //
@@ -85,7 +86,7 @@ const isOwner = (u, env) => !!(u?.email && env.OWNER_EMAIL && u.email.toLowerCas
 const fakeSalt = async (secret, email) => (await sha(`${secret}|${email}`)).slice(0, 24);
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), db = env.DB;
     KV = env.SESSIONS || null;
@@ -104,6 +105,10 @@ export default {
     const email = byName && ['/v1/prelogin', '/v1/login', '/v1/recover/prelogin', '/v1/recover'].includes(path) ? await resolve(db, ident) : ident;
     try {
       if (path === '/v1/health') return json({ ok: true });
+
+      // ---- Zenith Hub: the store catalog (public) and "request for my device" ----
+      if (path === '/v1/hub/catalog' && req.method === 'GET') return json(await hub.catalog(env, ctx));
+      if (path === '/v1/hub/request' && req.method === 'POST') { const r = await hub.request(body, env, ip); return r.error ? fail(429, r.error) : json(r); }
 
       // ---- Crash and error reports from every Zenith app. Anonymous: no account, no address kept. ----
       if (path === '/v1/report' && req.method === 'POST') {
@@ -252,6 +257,11 @@ export default {
         return json({ usernames: await namesOf(db, s.user_id) });
       }
       // ---- Reports dashboard: the owner only ----
+      if (path === '/v1/hub/requests' && req.method === 'GET') {
+        const u = await db.prepare('SELECT email FROM users WHERE id = ?').bind(s.user_id).first();
+        if (!isOwner(u, env)) return fail(404, 'Not found.');
+        return json({ requests: await hub.requests(env) });
+      }
       if (path.startsWith('/v1/reports')) {
         const u = await db.prepare('SELECT email FROM users WHERE id = ?').bind(s.user_id).first();
         if (!isOwner(u, env)) return fail(404, 'Not found.');
