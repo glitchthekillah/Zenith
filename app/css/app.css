@@ -1772,3 +1772,8 @@ dialog.modal:has(.czed) .modal-x{z-index:3;top:12px;right:12px;background:rgba(0
 body.lowfx{--glass:rgba(24,22,34,.9);--glass2:rgba(36,33,48,.94);--panel:rgba(16,14,24,.97);--blur:none}
 body.lowfx *,body.lowfx *::before,body.lowfx *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 body.lowfx .top{background:rgba(14,13,22,.97)}
+/* Minimal look: no blur, no animations or transitions, plain background (Settings > Calibrate) */
+body.minfx *,body.minfx *::before,body.minfx *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;filter:none!important}
+body.minfx #sky2{display:none}
+.calib{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(0,0,0,.35)}.calib>div{width:min(420px,90vw);background:var(--panel,#15131f);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:22px}
+.calib p{opacity:.75;margin:6px 0 14px}.calib i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.calib s{display:block;height:100%;width:0;background:var(--accent,#fff);transition:width .3s}.calib small{display:block;margin-top:10px;opacity:.7}

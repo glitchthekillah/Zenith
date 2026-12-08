@@ -19,6 +19,19 @@ import * as player from './player.js';
 import { watch as watchBlurhash } from './blurhash.js';
 
 applyStyle(); applyTheme(); applySky(); applyAccent();
+// Crash and error reports: asks before sending anything (Settings > Privacy > Crash reports)
+{
+  const d = window.zenithDesktop, R = window.ZenithReport;
+  if (R) {
+    const ver = d ? (await d.info().catch(() => ({}))).version : (document.querySelector('meta[name=zenith-version]')?.content || 'web');
+    const native = d?.crashTake ? await d.crashTake().catch(() => null) : null;
+    R.install({ app: d ? 'Zenith' : 'Zenith (web)', version: ver || '', noCrashCheck: true, specs: async () => { const s = native?.specs || {}; return Object.fromEntries(Object.entries(s).filter(([, v]) => v)); } });
+    const sync = () => { R.settings.never = settings.app.reports === 'never'; R.settings.always = settings.app.reports === 'always'; };
+    sync(); document.addEventListener('change', (e) => { if (e.target.matches?.('[data-set="app.reports"]')) setTimeout(sync); });
+    if (native?.panic) setTimeout(() => R.report(Object.assign(new Error(native.panic.message), { stack: `${native.panic.message}\n    at ${native.panic.at} (thread ${native.panic.thread})\n${native.panic.stack}` }), { kind: 'crash', message: `Zenith crashed: ${native.panic.message}` }), 2500);
+    else if (native?.unclean) setTimeout(() => R.report(new Error('Zenith closed unexpectedly'), { kind: 'crash', extra: { note: 'The last run did not close cleanly (no Rust panic recorded: likely the graphics driver or WebView).' } }), 2500);
+  }
+}
 watchBlurhash();
 document.body.classList.toggle('calm', settings.app.liveSky === false);
 // Some machines (Linux with NVIDIA's driver, older laptops) can't keep up with the glass blur and the moving sky.
@@ -27,6 +40,7 @@ document.body.classList.toggle('calm', settings.app.liveSky === false);
 // undo it. Switching lighter effects off yourself in Settings > Look means it never does this again.
 {
   document.body.classList.toggle('lowfx', !!settings.app.lowfx);
+  document.body.classList.toggle('minfx', !!settings.app.minfx);
   let frames = 0, t0 = 0, bad = 0, checks = 0;
   const busy = () => document.hidden || !document.hasFocus() || document.body.classList.contains('playing') || document.body.classList.contains('calm');
   const tick = (now) => {

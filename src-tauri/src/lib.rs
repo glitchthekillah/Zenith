@@ -22,6 +22,7 @@ mod window;
 mod weblogin;
 
 use serde_json::{json, Value};
+mod crash;
 use tauri::{AppHandle, Emitter, RunEvent, WebviewUrl, WebviewWindowBuilder};
 #[cfg(desktop)]
 use tauri::WindowEvent;
@@ -245,8 +246,9 @@ pub fn run() {
         .manage(window::WinState(Default::default()))
         .manage(update::Pending::default())
         .manage(audio::Audio::default())
-        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated, local::library_get, local::library_scan, local::library_add, local::library_remove, local::library_open])
+        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated, local::library_get, local::library_scan, local::library_add, local::library_remove, local::library_open, crash::crash_take])
         .setup(|app| {
+            { use tauri::Manager; if let Ok(d) = app.path().app_data_dir() { crash::init(d); } }
             let h = app.handle().clone();
             http::load(&h);
             local::load(&h);
@@ -268,6 +270,6 @@ pub fn run() {
         .expect("error while starting Zenith");
     app.run(|app, e| {
         // A downloaded update installs when Zenith closes, like before
-        if let RunEvent::Exit = e { update::install(app, false); }
+        if let RunEvent::Exit = e { crash::clean_exit(); update::install(app, false); }
     });
 }

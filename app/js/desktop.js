@@ -24,6 +24,7 @@
     http: (url, opts) => invoke('http', { url, opts: opts || {} }),
     forget: (origin) => invoke('http_forget', { origin: origin || null }),
     info: () => invoke('info'),
+    crashTake: () => invoke('crash_take'),
     audioOpen: (rate) => invoke('audio_open', {rate}),
     audioWrite: (id, generation, samples) => invoke('audio_write', {id, generation, samples}),
     audioFlush: (id, generation) => invoke('audio_flush', {id, generation}),

@@ -261,6 +261,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-avatar-clear]')) return clearAvatar();
   const sp = e.target.closest('[data-subpick]');
   if (sp) { const [k, v] = sp.dataset.subpick.split(/:(.*)/); settings.playback[k] = k === 'subWeight' ? Number(v) : v; settings.playback.subPreset = 'custom'; $$('[data-subpreset]').forEach((b) => b.classList.remove('on')); save(); sp.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === sp)); const pv = $('#sub-preview'); if (pv) applySubStyle(pv); return; }
+  if (e.target.closest('[data-calibrate]')) { calibrate(); return; }
   if (e.target.closest('[data-subreset]')) { Object.assign(settings.playback, subDefaults); save(); render(); return; }
   const pr = e.target.closest('[data-subpreset]');
   if (pr) { Object.assign(settings.playback, SUB_PRESETS.find((x) => x[0] === pr.dataset.subpreset)[2]); save(); render(); return; }
@@ -406,10 +407,12 @@ route('settings', async (sub) => {
     ${pane('general', 'General', 'Home, covers and extras.', group('', `${sw('app.rewatch', 'Rewatching', 'Next up follows the episode you watched last, not the furthest one. Go back to S1 E1 while you are on S2 E5, and Next up and Home offer S1 E2, not S2 E6.')}
       ${sw('app.liveSky', 'Moving background', 'Turn off for the smoothest app on slower computers. The background stays as a still picture.')}
       ${sw('app.lowfx', 'Lighter effects', 'Solid panels instead of the glass blur, and a lighter background. Zenith turns this on by itself if it runs slowly on this computer; once you change it here, it stays your choice.')}
+      <div class="set-row"><div><b>Calibrate for this computer</b><small>Still feels laggy? Runs a 15-second smoothness test and picks the best look this computer can keep smooth. You'll see the results and can undo it.</small></div><button class="btn small" data-calibrate>Calibrate</button></div>
       ${sw('app.covers', 'Covers for each volume and episode', 'Shows every volume cover and an episode preview you can hover to play through. Off is a plain list.')}
 <label class="set-row"><div><b>Open on</b></div><select data-set="app.startPage">${[['home', 'Home'], ['movies', 'Movies'], ['shows', 'Shows'], ['read', 'Read'], ['request', 'Request']].map(([v, l]) => `<option value="${v}" ${a.startPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
 ${sw('app.notify', 'Tell me when my requests are ready')}
-      ${desktop ? sw('app.discord', 'Show what I watch on my Discord profile', 'Needs the Discord app open on this computer.') : ''}`))}
+      ${desktop ? sw('app.discord', 'Show what I watch on my Discord profile', 'Needs the Discord app open on this computer.') : ''}
+<label class="set-row"><div><b>Crash reports</b><small>When something breaks, Zenith can send an anonymous report so it gets fixed: the error, the app version and your system specs. Never your account, name or files.</small></div><select data-set="app.reports">${[['ask', 'Ask me each time'], ['always', 'Always send'], ['never', 'Never send']].map(([v, l]) => `<option value="${v}"${(settings.app.reports || 'ask') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`))}
     ${pane('about', 'About', 'Version, shortcuts and starting over.', `
       ${group('', `<div class="set-row"><div><b>Version ${esc(info?.version || VERSION)}</b><small>${desktop ? (info?.selfUpdate ? 'Updates download and install by themselves.' : 'New versions download with one click.') : 'Web version'}</small>${desktop ? '<small class="upd-note" data-update-note></small>' : ''}</div>${desktop ? '<button class="btn small" data-check-updates>Check now</button>' : ''}</div>`)}
       ${group('', (() => { const g = window.zenithGpu || 'Unknown'; const soft = /swiftshader|llvmpipe|software|basic render/i.test(g); return `<div class="set-row"><div><b>Graphics</b><small>${esc(g)}${soft ? '<br><span style="color:var(--bad)">Drawing on the processor, not the graphics card, so the app will feel slow. Update your graphics driver, or turn off Moving background in General.</span>' : ''}</small></div></div>`; })())}
@@ -498,3 +501,43 @@ document.addEventListener('click', (e) => {
   $$('.bg-hit').forEach((h) => h.classList.toggle('on', h === b));
   const pv = document.querySelector('.bgm-title'); if (pv) pv.style.backgroundImage = `url('${x.thumb}')`;
 });
+
+// Smoothness calibration: tries each look from richest to lightest, measuring real frames, and keeps the
+// richest one that holds a steady frame rate. Results are shown, with an Undo.
+const LEVELS = [
+  { name: 'Full effects', lowfx: false, liveSky: true, minfx: false },
+  { name: 'Lighter effects', lowfx: true, liveSky: true, minfx: false },
+  { name: 'Lighter effects, still background', lowfx: true, liveSky: false, minfx: false },
+  { name: 'Minimal (no blur, no animations, plain background)', lowfx: true, liveSky: false, minfx: true },
+];
+function applyLevel(l) {
+  document.body.classList.toggle('lowfx', l.lowfx); document.body.classList.toggle('calm', !l.liveSky); document.body.classList.toggle('minfx', l.minfx);
+  if (l.liveSky) window.zenithSky?.wake?.();
+}
+function measure(ms) {
+  return new Promise((done) => {
+    const gaps = []; let last = 0, start = 0;
+    const f = (t) => { if (!start) start = t; if (last) gaps.push(t - last); last = t; if (t - start < ms) { if (document.body.classList.contains('calm') === false) window.zenithSky?.wake?.(); requestAnimationFrame(f); } else { gaps.sort((a, b) => a - b); const avg = 1000 / (gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length)); done({ fps: Math.round(avg), worst: Math.round(gaps[Math.floor(gaps.length * 0.95)] || 0) }); } };
+    requestAnimationFrame(f);
+  });
+}
+async function calibrate() {
+  const before = { lowfx: !!settings.app.lowfx, liveSky: settings.app.liveSky !== false, minfx: !!settings.app.minfx };
+  const box = document.createElement('div'); box.className = 'calib';
+  box.innerHTML = '<div><b>Testing smoothness</b><p>Keep this window in front and don\'t touch anything for about 15 seconds.</p><i><s></s></i><small></small></div>';
+  document.body.append(box);
+  const results = [];
+  let pick = LEVELS[LEVELS.length - 1];
+  for (let i = 0; i < LEVELS.length; i++) {
+    const l = LEVELS[i]; box.querySelector('small').textContent = `Trying: ${l.name}`; box.querySelector('s').style.width = `${(i / LEVELS.length) * 100}%`;
+    applyLevel(l); await new Promise((r) => setTimeout(r, 700));
+    const m = await measure(3000); results.push([l.name, m]);
+    // Smooth = around 55 frames a second or better, with no long hitches (95% of frames under 25 ms)
+    if (m.fps >= 55 && m.worst <= 25) { pick = l; break; }
+  }
+  box.remove();
+  Object.assign(settings.app, { lowfx: pick.lowfx, liveSky: pick.liveSky, minfx: pick.minfx, lowfxChosen: true }); save(); applyLevel(pick);
+  const lines = results.map(([n, m]) => `${n}: ${m.fps} fps`).join(', ');
+  toast(`Calibrated: ${pick.name}. Measured ${lines}. Change it any time in Settings > General (Moving background, Lighter effects).`, 'info', async () => { Object.assign(settings.app, before); save(); applyLevel(before); render(); });
+  render();
+}
