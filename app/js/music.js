@@ -414,6 +414,10 @@ function bar() {
 let seeking = false;
 function paint(meta = false) {
   document.body.classList.toggle('mus-playing', !!player.playing);
+  // The big Play button on the page you're playing from becomes Pause; that list glows in Your Library
+  { const ids = player.queue.map((x) => x?.Id).join(',');
+    for (const b of document.querySelectorAll('.mus-bar [data-play-list]:not([data-shuf])')) { const on = !!ids && b.dataset.playList === ids; b.classList.toggle('is-now', on); const want = on && player.playing ? 'pause' : 'play'; if (b.dataset.ic !== want) { b.dataset.ic = want; b.innerHTML = `${icon(want)} ${want === 'pause' ? 'Pause' : 'Play'}`; } }
+    for (const r of document.querySelectorAll('#mus-lib .lib-row')) r.classList.toggle('playing', !!player.fromHref && r.getAttribute('href') === player.fromHref); }
   const t = player.now, b = bar();
   b.hidden = !t; document.body.classList.toggle('has-music', !!t); if (!t) return;
   if (meta) {
@@ -744,7 +748,8 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('.trk a')) return; // album and artist links inside a row just go there
   const row = e.target.closest('.trk[data-tid]'); if (row && !row.closest('dialog') && row.classList.contains('on') && player.now?.Id === row.dataset.tid) { toggle(); return; }
   if (row && !row.closest('dialog')) { const ids = row.closest('[data-ids]').dataset.ids.split(','); setQueue(ids.map((x) => known.get(x)), +row.dataset.i, false); return; }
-  const pl = e.target.closest('[data-play-list]'); if (pl) { const ids = pl.dataset.playList.split(','), all = ids.map((x) => known.get(x)); setQueue(all, 0, 'shuf' in pl.dataset); return; }
+  const pl = e.target.closest('[data-play-list]'); if (pl && !('shuf' in pl.dataset) && pl.classList.contains('is-now')) { toggle(); return; }
+  if (pl) { const ids = pl.dataset.playList.split(','), all = ids.map((x) => known.get(x)); setQueue(all, 0, 'shuf' in pl.dataset); player.fromHref = location.hash.split('?')[0]; return; }
   const ar = e.target.closest('[data-play-artist]'); if (ar) { const r = await q({ ArtistIds: ar.dataset.playArtist, IncludeItemTypes: AUDIO, SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: '1000' }); setQueue(keep(r.Items || []), 0, 'shuf' in ar.dataset); return; }
   if (e.target.closest('[data-mus-shuffle-all]')) { const r = await q({ IncludeItemTypes: AUDIO, SortBy: 'Random', Limit: '500' }); setQueue(keep(r.Items || []), 0, true); return; }
   if (e.target.closest('[data-mus-newpl]')) return newPlaylist();

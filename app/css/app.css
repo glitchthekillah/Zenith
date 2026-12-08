@@ -1665,3 +1665,5 @@ a.np-card:hover{background:var(--glass2)}
 .np-alb b{font-weight:600}
 .np-card.np-up .lib-row{padding:0}
 #mus-np .np-lyr b{font:700 15px var(--disp)}
+#mus-lib .lib-row.playing b{color:var(--amber)}
+#mus-lib .lib-row.playing::after{content:"";flex:none;width:14px;height:14px;margin-left:auto;background:var(--grad);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z M16 8a5 5 0 0 1 0 8 M19 5a9 9 0 0 1 0 14' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z M16 8a5 5 0 0 1 0 8 M19 5a9 9 0 0 1 0 14' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat}
