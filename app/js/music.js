@@ -707,3 +707,7 @@ document.addEventListener('change', (e) => {
 // Video takes over the speakers: music pauses when a film or episode starts
 window.zenithMusicPause = () => { if (player.playing) toggle(); };
 export const musicPlayer = { toggle, get playing() { return player.playing; } };
+// The side panels start just under the top bar, wherever it ends up (title bar, wrapped nav, zoom)
+{ const fit = () => { const t = document.querySelector('.top'); if (t) document.body.style.setProperty('--mus-top', Math.round(t.getBoundingClientRect().bottom + 12) + 'px'); };
+  addEventListener('resize', fit); setTimeout(fit, 0); new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  if (window.ResizeObserver) setTimeout(() => { const t = document.querySelector('.top'); if (t) new ResizeObserver(fit).observe(t); }, 0); }

@@ -1452,9 +1452,9 @@ body.phone .np-lyrics p{font-size:20px}body.tv .np-lyrics p{font-size:34px}
 .trk{grid-template-columns:44px minmax(0,1fr) auto 36px}.trk-n{font-size:14px}.trk-d{min-width:44px;text-align:right}
 /* ── Spotify-style music layout (desktop): library on the left, now playing on the right ── */
 #mus-lib,#mus-np{display:none}
-body.mus-mode #mus-lib{display:flex;flex-direction:column;position:fixed;left:16px;top:92px;bottom:96px;width:300px;z-index:20;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur);overflow:hidden}
+body.mus-mode #mus-lib{display:flex;flex-direction:column;position:fixed;left:16px;top:var(--mus-top,92px);bottom:96px;width:300px;z-index:20;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur);overflow:hidden}
 body.mus-mode:not(.has-music) #mus-lib{bottom:16px}
-body.mus-np-on #mus-np{display:flex;flex-direction:column;gap:12px;position:fixed;right:16px;top:92px;bottom:96px;width:330px;z-index:20;padding:16px;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur);overflow:auto;scrollbar-width:thin}
+body.mus-np-on #mus-np{display:flex;flex-direction:column;gap:12px;position:fixed;right:16px;top:var(--mus-top,92px);bottom:96px;width:330px;z-index:20;padding:16px;border-radius:16px;background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur);overflow:auto;scrollbar-width:thin}
 body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 @media (max-width:1180px){body.mus-np-on #mus-np{display:none}body.mus-np-on main{padding-right:28px}}
 @media (max-width:860px){body.mus-mode #mus-lib{display:none}body.mus-mode main{padding-left:28px}}
