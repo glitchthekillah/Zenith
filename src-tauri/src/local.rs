@@ -85,6 +85,9 @@ pub fn protocol(app: &AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
         "lyrics" => match library::lyrics(p) { Some(t) => resp(200, "text/plain; charset=utf-8", t.into_bytes()), None => resp(404, "text/plain", Vec::new()) },
         "art" => match library::art(p) { Some((mime, b)) => { let mut r = resp(200, &mime, b); r.headers_mut().insert("Cache-Control", "max-age=86400".parse().unwrap()); r } None => resp(404, "text/plain", Vec::new()) },
         "file" => {
+            // Music asks for ?whole=1: it decodes the entire song at once, so it must never get a 4 MB slice (long FLACs cut off at 0:21)
+            let whole = req.uri().query().map(|q| q.split('&').any(|kv| kv == "whole=1")).unwrap_or(false);
+            if whole { return match std::fs::read(p) { Ok(b) => resp(200, library::mime_of(p), b), Err(_) => resp(404, "text/plain", b"That file is gone. Rescan your folders.".to_vec()) }; }
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(|s| s.to_string());
             match library::read_range(p, range.as_deref()) {
                 Ok(s) if s.status == 416 => { let mut r = resp(416, "text/plain", Vec::new()); r.headers_mut().insert("Content-Range", format!("bytes */{}", s.total).parse().unwrap()); r }

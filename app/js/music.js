@@ -297,7 +297,9 @@ const ctx = () => {
 function load(t) {
   if (player.bufs.has(t.Id)) return player.bufs.get(t.Id);
   const get = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`The server answered ${r.status}.`); return r.arrayBuffer(); }).then((b) => ctx().decodeAudioData(b));
-  const p = t._local ? get(`${LOCAL_BASE}/file/${t._local.id}`) : get(jf.audioFile(t.Id)).catch(() => get(jf.audioTranscode(t.Id)));
+  // Linux and Mac: decoding a whole song up front blocks WebKit for seconds, so local songs stream through an audio element instead
+  const stream = (url) => new Promise((ok, bad) => { const el = new Audio(); el.preload = 'auto'; el.src = url; el.onloadedmetadata = () => { ctx().createMediaElementSource(el).connect(player.gain); ok({ el, duration: el.duration }); }; el.onerror = () => bad(new Error(el.error?.message || 'Load failed')); });
+  const p = t._local && STREAM_LOCAL ? stream(`${LOCAL_BASE}/file/${t._local.id}`) : t._local ? get(`${LOCAL_BASE}/file/${t._local.id}?whole=1`) : get(jf.audioFile(t.Id)).catch(() => get(jf.audioTranscode(t.Id)));
   p.catch(() => player.bufs.delete(t.Id));
   player.bufs.set(t.Id, p);
   // Only the songs around the current one stay in memory
@@ -309,7 +311,15 @@ const MAN = -2; // "the next song you queued yourself"
 const track = (p) => { if (p === MAN) return player.manual[0] || null; if (!player.order.length) return null; if (p >= player.order.length) { if (settings.music.repeat !== 'all') return null; p %= player.order.length; } return p < 0 ? null : player.queue[player.order[p]]; };
 const nextPos = () => (settings.music.repeat === 'one' ? (player.manualNow ? MAN - 1 : player.pos) : player.manual.length ? MAN : player.pos + 1 < player.order.length ? player.pos + 1 : settings.music.repeat === 'all' ? 0 : -1);
 function stopSources() { for (const s of [player.cur, player.next]) { try { s?.src && (s.src.onended = null, s.src.stop()); } catch {} } player.cur = player.next = null; }
-function startSource(buf, when, off) { const src = ctx().createBufferSource(); src.buffer = buf; src.connect(player.gain); src.start(when, off); return src; }
+const STREAM_LOCAL = !/Windows|Android/i.test(navigator.userAgent);
+function startSource(buf, when, off) {
+  if (buf.el) {
+    const el = buf.el; let timer = 0, cb = null;
+    const go = () => { el.currentTime = off; el.play().catch(() => {}); };
+    const wait = (when - ctx().currentTime) * 1000; if (wait > 20) timer = setTimeout(go, wait); else go();
+    el.onended = () => cb?.();
+    return { stop() { clearTimeout(timer); el.pause(); }, set onended(f) { cb = f; }, get onended() { return cb; } };
+  } const src = ctx().createBufferSource(); src.buffer = buf; src.connect(player.gain); src.start(when, off); return src; }
 
 let token = 0;
 const remember = (t) => { player.recent = [t, ...player.recent.filter((x) => x.Id !== t.Id)].slice(0, 50); };
@@ -358,7 +368,7 @@ const position = () => (player.cur ? Math.max(0, Math.min(player.cur.buf.duratio
 function toggle() {
   if (!player.now) return;
   if (!player.cur) return playAt(player.pos, 0, player.now);
-  if (player.playing) { ctx().suspend(); player.playing = false; } else { ctx().resume(); player.playing = true; }
+  if (player.playing) { ctx().suspend(); player.cur?.buf.el?.pause(); player.playing = false; } else { ctx().resume(); player.cur?.buf.el?.play().catch(() => {}); player.playing = true; }
   paint();
 }
 function seek(s) { if (player.cur) playAt(player.pos, Math.max(0, Math.min(s, player.cur.buf.duration - 0.2)), player.now); }
