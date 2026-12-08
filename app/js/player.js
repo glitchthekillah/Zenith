@@ -41,14 +41,34 @@ const QUALITIES = [[0, 'Original file · direct play']];
 
 export const isOpen = () => !!S;
 
+// Video files on this computer (desktop app): the same player, fed straight from the file. Subtitle files
+// beside the video are offered as subtitles; resume points are kept on this device.
+const LOCAL_BASE = /Windows|Android/i.test(navigator.userAgent) ? 'http://zlocal.localhost' : 'zlocal://localhost';
+function localPlayback(e) {
+  // Linux plays through GStreamer, which reads the file itself; elsewhere the app's own file protocol serves it
+  const url = desktop?.nativeVideo ? 'file://' + encodeURI(e.path.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F') : `${LOCAL_BASE}/file/${e.id}`;
+  const subtitles = (e.subs || []).map((x, i) => ({ index: 1000 + i, label: x.label || 'Subtitles', lang: x.lang || '', forced: /forced/i.test(x.label), isDefault: false, external: true, textBased: true, url: `${LOCAL_BASE}/sub/${e.id}.${i}`, local: true }));
+  return { url, hls: false, method: 'DirectPlay', source: { Id: e.id, Container: (e.path.split('.').pop() || '').toLowerCase(), MediaStreams: [] }, playSessionId: '', subtitles, audio: [], video: null, defaultAudio: undefined, defaultSub: -1 };
+}
+function saveLocal(it, at) {
+  const r = settings.localResume || (settings.localResume = {}), d = (it.RunTimeTicks || 0) / 1e7;
+  // Near the end counts as watched: start from the top next time
+  if (d && at > d - Math.min(60, d * 0.1)) { delete r[it._local.id]; if (!it._sent) { it._sent = true; window.zenithLocalWatched?.(it._local); } }
+  else if (!at) delete r[it._local.id]; else r[it._local.id] = Math.floor(at);
+  save();
+}
+const subText = (s) => (s.local ? fetch(s.url).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))) : null);
+
 // Open an item. queue: episodes that follow (for next episode and the episode list)
 export async function play(item, { start, queue = [] } = {}) {
+  window.zenithMusicPause?.();
   if (S) await close(true, { switchingItem: true });
   // Play from the server the item lives on, and keep talking to that one
   if (item?._g) groups.use(item._g);
   const gid = groups.active().id;
-  const full = item.MediaSources ? item : await jf.item(item.Id);
-  const resumeAt = start ?? (full.UserData?.PlaybackPositionTicks ? full.UserData.PlaybackPositionTicks / 1e7 : 0);
+  const full = item._local || item.MediaSources ? item : await jf.item(item.Id);
+  const localAt = item._local ? (settings.localResume || {})[item._local.id] || 0 : 0;
+  const resumeAt = start ?? (item._local ? localAt : full.UserData?.PlaybackPositionTicks ? full.UserData.PlaybackPositionTicks / 1e7 : 0);
   S = { g: gid, item: full, queue, pb: null, hls: null, sub: null, audio: null, quality: 0, offset: 0, reported: 0, menu: null, segments: [], introShown: false, nextShown: false, startedAt: Date.now() };
   // Your languages first: English audio when there is any, otherwise English subtitles (Settings > Playback)
   const tr = listTracks(full);
@@ -78,7 +98,7 @@ export async function play(item, { start, queue = [] } = {}) {
   if ((document.body.classList.contains('phone') || document.body.classList.contains('tv')) && !history.state?.zplayer) history.pushState({ ...(history.state || {}), zplayer: 1 }, '');
   build();
   if (!queue.length && full.Type === 'Episode') jf.allEpisodes(full.SeriesId).then((eps) => { if (S?.item.Id === full.Id) { const i = eps.findIndex((e) => e.Id === full.Id); S.queue = eps.slice(i + 1); S.list = eps; } }).catch(() => {});
-  loadSegments(full);
+  if (!full._local) loadSegments(full);
   await load(resumeAt);
 }
 
@@ -193,7 +213,7 @@ async function load(at = 0) {
   if (S.pb?.hls) jf.stopTranscode(S.pb);
   let pb;
   try {
-    pb = await jf.playback(S.item.Id, { audioIndex: S.audio, subIndex: S.sub ?? undefined, burnSub: !desktop?.nativeVideo && S.sub != null && !S.subTextOk, clientAudio: canSwitchAudio || !!desktop?.nativeVideo, start: at, stream: !!S.useStream, maxBitrate: S.quality, forceTranscode: S.forceTranscode });
+    pb = S.item._local ? localPlayback(S.item._local) : await jf.playback(S.item.Id, { audioIndex: S.audio, subIndex: S.sub ?? undefined, burnSub: !desktop?.nativeVideo && S.sub != null && !S.subTextOk, clientAudio: canSwitchAudio || !!desktop?.nativeVideo, start: at, stream: !!S.useStream, maxBitrate: S.quality, forceTranscode: S.forceTranscode });
   } catch (e) {
     if (S !== session || session.loadEpoch !== epoch) return;
     // Picture subtitles (PGS) can't be shown without the server converting the video, which is off:
@@ -278,7 +298,7 @@ async function load(at = 0) {
   v.play().catch(() => paintPlay());
   applySubtitles();
   paintButtons();
-  jf.reportStart(S.item, pb, at);
+  if (!S.item._local) jf.reportStart(S.item, pb, at);
   emit('player', { open: true, item: S.item });
   discord();
 }
@@ -315,7 +335,7 @@ function applySubtitles() {
     S.native.selectTrack('subtitle', id).catch(() => toast("Couldn't select those subtitles.", 'bad'));
     if (s?.textBased && s.url) {
       const session = S, want = S.sub, epoch = S.loadEpoch;
-      http(s.url, {headers:{Accept:'text/vtt,*/*'}}).then(text => {
+      (subText(s) || http(s.url, {headers:{Accept:'text/vtt,*/*'}})).then(text => {
         if (S !== session || S.sub !== want || S.loadEpoch !== epoch || typeof text !== 'string') return;
         S.nativeCues = parseNativeCues(cleanVtt(text));
         paintNativeSubtitles();
@@ -329,7 +349,7 @@ function applySubtitles() {
   tr.kind = 'subtitles'; tr.label = s.label; tr.srclang = s.lang || 'en'; tr.default = true;
   // Fetched through the app (servers rarely allow cross-site subtitle loads), then handed to the video
   const want = S.sub;
-  http(s.url + (S.offset ? `&StartPositionTicks=${Math.round(S.offset * 1e7)}` : ''), { headers: { Accept: 'text/vtt,*/*' } }).then((text) => {
+  (subText(s) || http(s.url + (S.offset ? `&StartPositionTicks=${Math.round(S.offset * 1e7)}` : ''), { headers: { Accept: 'text/vtt,*/*' } })).then((text) => {
     if (!S || S.sub !== want || typeof text !== 'string') return;
     if (S.subUrl) URL.revokeObjectURL(S.subUrl);
     S.subUrl = URL.createObjectURL(new Blob([cleanVtt(text)], { type: 'text/vtt' }));
@@ -519,7 +539,7 @@ export async function mini(on) {
   document.body.classList.toggle('mini', r.mini);
   $('[data-p=mini]', root())?.classList.toggle('on', r.mini);
 }
-function report(paused) { if (!S?.pb) return; groups.use(S.g); S.reported = Date.now(); jf.reportProgress(S.item, S.pb, pos(), paused ?? S.v.paused); }
+function report(paused) { if (!S?.pb) return; S.reported = Date.now(); if (S.item._local) return saveLocal(S.item, pos()); groups.use(S.g); jf.reportProgress(S.item, S.pb, pos(), paused ?? S.v.paused); }
 function discord() {
   if (!desktop || !S || !settings.app.discord) return;
   const it = S.item, ep = it.Type === 'Episode';
@@ -537,7 +557,7 @@ function stillWatching() {
   root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-still"><div class="pl-still-card"><b>Still watching?</b><small>Up next: ${esc(S.queue[0].Name || '')}</small><div class="pl-still-acts"><button class="btn gold" data-p="still-yes">${icon('play')}Keep watching</button><button class="btn" data-p="close">I'm done</button></div></div></div>`);
 }
 function showNext(next) {
-  root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-next"><img src="${esc(jf.img(next, 'Thumb', 320))}" alt=""><div><small>Up next</small><b>${esc(next.Name)}</b><small>S${next.ParentIndexNumber} E${next.IndexNumber}${settings.playback.autoplayNext ? ` · <span data-next-count></span>` : ''}</small><span class="pl-next-bar"><i></i></span><div class="acts" style="margin-top:8px"><button class="btn gold small" data-p="next">Play now</button><button class="btn small" data-p="hidenext">Hide</button></div></div></div>`);
+  root().insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-next">${jf.img(next, 'Thumb', 320) ? `<img src="${esc(jf.img(next, 'Thumb', 320))}" alt="">` : ''}<div><small>Up next</small><b>${esc(next.Name)}</b><small>${next._local ? esc(next.ProductionYear || '') : `S${next.ParentIndexNumber} E${next.IndexNumber}`}${settings.playback.autoplayNext ? ` · <span data-next-count></span>` : ''}</small><span class="pl-next-bar"><i></i></span><div class="acts" style="margin-top:8px"><button class="btn gold small" data-p="next">Play now</button><button class="btn small" data-p="hidenext">Hide</button></div></div></div>`);
 }
 async function nextEpisode() {
   const n = S?.queue[0]; if (!n) return;
@@ -662,7 +682,7 @@ async function fail(e) {
   if (S !== session || S.loadEpoch !== epoch) return;
   const source = S.pb?.source || S.item.MediaSources?.[0];
   // The original file wouldn't decode here: try once more through the server's repackaged stream
-  if ((e?.code === 3 || e?.code === 4) && !S.useStream && !S.pb?.hls) { S.useStream = true; return load(pos()); }
+  if ((e?.code === 3 || e?.code === 4) && !S.useStream && !S.pb?.hls && !S.item._local) { S.useStream = true; return load(pos()); }
   const details = playbackFailure(e, native?.platform, source);
   // Keep failures local and actionable without requesting server conversion.
   const el = root();
@@ -670,6 +690,11 @@ async function fail(e) {
   const resume = $('.pl-resume', el); if (resume) resume.hidden = true;
   el.insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-error"><div><h3>Playback problem</h3><p>${esc(details.message)}</p><div class="acts" style="justify-content:center"><button class="btn gold" data-p="retry">Try again</button><button class="btn" data-p="close">Close</button></div></div></div>`);
   $('[data-p=retry]', el).onclick = () => { $('.pl-error', el).remove(); load(pos()); };
+  // A file on this computer in a format the built-in player can't decode: offer the system's player
+  if (S.item._local && desktop?.libraryOpen) {
+    $('.pl-error .acts', el)?.insertAdjacentHTML('beforeend', '<button class="btn" data-p="sysopen">Open in your video player</button>');
+    const b = $('[data-p=sysopen]', el); if (b) b.onclick = () => { desktop.libraryOpen(S.item._local.id); close(); };
+  }
 
 }
 
@@ -683,7 +708,8 @@ export async function close(quiet, { switchingItem = false } = {}) {
   if (!switchingItem && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (!switchingItem && document.body.classList.contains('fullscreen')) { await desktop?.win('fullscreen', false); document.body.classList.remove('fullscreen'); }
   const p = s.offset + (s.v.currentTime || 0);
-  if (s.pb) { jf.reportStop(s.item, s.pb, p); if (s.pb.hls) jf.stopTranscode(s.pb); }
+  if (s.pb && s.item._local) saveLocal(s.item, p);
+  else if (s.pb) { jf.reportStop(s.item, s.pb, p); if (s.pb.hls) jf.stopTranscode(s.pb); const d = (s.item.RunTimeTicks || 0) / 1e7; if (d && p > d * 0.9) window.zenithCatTrack?.(s.item); }
   s.audioOut?.stop();
   await s.native?.destroy();
   s.hls?.destroy();
@@ -741,7 +767,7 @@ desktop?.on((ch, data) => {
   if (ch === 'window' && 'mini' in data) document.body.classList.toggle('mini', data.mini);
   if (ch === 'window' && 'fullscreen' in data) document.body.classList.toggle('fullscreen', data.fullscreen);
 });
-window.addEventListener('beforeunload', () => { if (S?.pb) jf.reportStop(S.item, S.pb, pos()); });
+window.addEventListener('beforeunload', () => { if (S?.pb && S.item._local) saveLocal(S.item, pos()); else if (S?.pb) jf.reportStop(S.item, S.pb, pos()); });
 
 // Picture-in-picture: hide the engine's plain "Playing in picture-in-picture" text and show our own card
 const pipCard = () => {

@@ -5,6 +5,8 @@ mod audio;
 mod discord;
 mod download;
 mod http;
+mod library;
+mod local;
 mod migrate;
 mod secure;
 mod update;
@@ -231,16 +233,23 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| { let _ = window::action(app, "focus", None); }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     let app = builder
+        .register_asynchronous_uri_scheme_protocol("zlocal", |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(local::protocol(&app, req)));
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .manage(window::WinState(Default::default()))
         .manage(update::Pending::default())
         .manage(audio::Audio::default())
-        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated])
+        .invoke_handler(tauri::generate_handler![audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated, local::library_get, local::library_scan, local::library_add, local::library_remove, local::library_open])
         .setup(|app| {
             let h = app.handle().clone();
             http::load(&h);
+            local::load(&h);
             create_main(&h)?;
             #[cfg(desktop)]
             media_keys(&h);

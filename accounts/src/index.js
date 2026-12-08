@@ -1,3 +1,4 @@
+import PORTAL from './portal.js';
 // Zenith accounts API. Plain web standards (Request, Response, crypto.subtle) and SQLite, so it runs on
 // Cloudflare Workers + D1 today and on any server with workerd/Node + SQLite later without changes.
 //
@@ -50,6 +51,8 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), db = env.DB;
+    // account.glitchthekillah.com is the account portal: one page that talks to this API like the apps do
+    if (url.hostname === 'account.glitchthekillah.com') return new Response(PORTAL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; connect-src https://accounts.glitchthekillah.com https://catalogued.glitchthekillah.com; frame-ancestors 'none'" } });
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     let body = {};
     if (['POST', 'PUT'].includes(req.method)) {
@@ -151,6 +154,12 @@ export default {
         }
       }
 
+      // For the account portal: who you are and what's synced
+      if (path === '/v1/me' && req.method === 'GET') {
+        const u = await db.prepare('SELECT email, created FROM users WHERE id = ?').bind(s.user_id).first();
+        const v = await db.prepare('SELECT updated, length(data) AS size FROM vaults WHERE user_id = ?').bind(s.user_id).first();
+        return json({ email: u?.email, created: u?.created, vault: v ? { updated: v.updated, size: v.size } : null });
+      }
       if (path === '/v1/vault') {
         if (req.method === 'GET') {
           const v = await db.prepare('SELECT data, version, updated FROM vaults WHERE user_id = ?').bind(s.user_id).first();
