@@ -82,9 +82,36 @@ async function latest(repo, env, ctx) {
   if (env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + env.GITHUB_TOKEN;
   const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
   const j = r.ok ? await r.json() : null;
-  const out = j ? { tag: j.tag_name, published: j.published_at, notes: (j.body || '').slice(0, 4000), assets: (j.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size })) } : null;
+  // GitHub often refuses its API to shared Cloudflare addresses without a token: read the public release pages then
+  const out = j ? { tag: j.tag_name, published: j.published_at, notes: (j.body || '').slice(0, 4000), assets: (j.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size })) } : await fromPages(repo);
   if (out) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Cache-Control': 'max-age=900' } })));
   return out;
+}
+
+async function fromPages(repo) {
+  const ua = { 'User-Agent': 'Mozilla/5.0 (ZenithHub)' };
+  const r = await fetch(`https://github.com/${repo}/releases/latest`, { headers: ua, redirect: 'manual' });
+  const tag = decodeURIComponent((r.headers.get('location') || '').split('/releases/tag/')[1] || '');
+  if (!tag) return null;
+  const html = await (await fetch(`https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers: ua })).text();
+  const assets = [];
+  const re = /href="(\/[^"]+\/releases\/download\/[^"]+)"[\s\S]*?(?:<span[^>]*>\s*([\d.]+ [KMG]B)\s*<\/span>)?/g;
+  for (let m; (m = re.exec(html));) {
+    const url = 'https://github.com' + m[1], name = decodeURIComponent(m[1].split('/').pop());
+    if (assets.some((a) => a.name === name)) continue;
+    const sz = m[2] ? parseFloat(m[2]) * ({ KB: 1e3, MB: 1e6, GB: 1e9 }[m[2].split(' ')[1]]) : 0;
+    assets.push({ name, url, size: sz });
+  }
+  let notes = '', published = null;
+  try {
+    const feed = await (await fetch(`https://github.com/${repo}/releases.atom`, { headers: ua })).text();
+    const e = feed.split('<entry>')[1] || '';
+    published = (e.match(/<updated>([^<]+)</) || [])[1] || null;
+    notes = ((e.match(/<content type="html">([\s\S]*?)<\/content>/) || [])[1] || '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+      .replace(/<li>/g, '- ').replace(/<\/(p|li|h\d)>/g, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+  } catch {}
+  return { tag, published, notes, assets };
 }
 
 export async function catalog(env, ctx) {
