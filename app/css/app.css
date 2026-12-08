@@ -1762,3 +1762,9 @@ dialog.modal:has(.czed) .modal-x{z-index:3;top:12px;right:12px;background:rgba(0
 .cz-stars .on svg{filter:none}
 .cz-stars{filter:drop-shadow(0 0 5px rgba(255,180,70,.22))}
 .czed-score input[type=range]{outline:none}.czed-score input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 2px 10px rgba(0,0,0,.5),0 0 0 5px rgba(var(--amber-rgb),.35)}
+.cz-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px}
+.cz-search{flex:1;min-width:220px;max-width:380px;display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:var(--well)}
+.cz-search:focus-within{border-color:var(--amber);box-shadow:0 0 0 3px rgba(var(--amber-rgb),.18)}.cz-search .i{width:16px;height:16px;color:var(--mute)}
+.cz-search input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--text);font:500 14px Inter,sans-serif;outline:none}
+.cz-sel{width:190px}.cz-sel .zpick-btn{height:42px}.cz-sel .zpick i,.cz-sel .zpick-list i{display:none}.cz-sel .zpick-list{max-height:320px;overflow-y:auto}
+.cz-count{color:var(--mute);font-size:13px;margin-left:auto}

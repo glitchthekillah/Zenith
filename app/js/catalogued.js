@@ -21,7 +21,7 @@ const signIn = () => `<div class="empty"><h2>Sign in to your Zenith account</h2>
 
 const abs = (u) => (!u ? '' : u.startsWith('/') ? SITE + u : u);
 const bar = (p) => `<i class="cz-bar"><i style="width:${Math.max(2, Math.min(100, p * 100)).toFixed(1)}%"></i></i>`;
-let LIST = null; // the profile, kept while you move between tabs
+let LIST = null; const ZF = {}; // the profile, kept while you move between tabs
 
 route('catalogued', async (tab = '', kind = '', st = '') => {
   tab = String(tab).split('?')[0];
@@ -65,10 +65,27 @@ route('catalogued', async (tab = '', kind = '', st = '') => {
     const shown = its.filter((i) => i.status === st).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.updated || 0) - (a.updated || 0));
     const rail = `<aside class="cz-rail">${have.map(([k, l]) => `<a class="${k === kind ? 'on' : ''}" href="#/catalogued/lists/${k}"><span>${l}</span><small>${items.filter((i) => i.ty === k).length}</small></a>`).join('')}</aside>`;
     const pills = `<div class="cz-pills">${sts.map((s) => `<a class="${s === st ? 'on' : ''}" href="#/catalogued/lists/${kind}/${s}">${word(s, kind)} <small>${its.filter((i) => i.status === s).length}</small></a>`).join('')}</div>`;
-    const grid = shown.map((i) => `<a class="cz-poster" href="#/catalogued/lists/${kind}/${st}" data-cat-key="${esc(i.key)}" data-cat-t="${esc(i.t)}" data-cat-ty="${esc(i.ty)}" data-cat-rate title="${esc(i.t)}">
+    const card = (i) => `<a class="cz-poster" href="#/catalogued/lists/${kind}/${st}" data-cat-key="${esc(i.key)}" data-cat-t="${esc(i.t)}" data-cat-ty="${esc(i.ty)}" data-cat-rate title="${esc(i.t)}">
       <span class="cz-art">${i.cover ? `<img loading="lazy" src="${esc(i.cover)}" alt="">` : `<span class="ph">${esc(i.t || '')}</span>`}${i.score != null ? `<em class="cz-score">${(+i.score).toFixed(1)}</em>` : ''}${i.fav ? `<em class="cz-fav">${icon('heart')}</em>` : ''}<span class="cz-hover">${icon('star')} Rate</span>${i.total && i.progress && i.progress < i.total ? bar(i.progress / i.total) : ''}</span>
-      <b>${esc(i.t || '')}</b><small>${esc([i.yr, i.total && i.progress < i.total ? `${i.progress || 0}/${i.total}` : ''].filter(Boolean).join(' · '))}</small></a>`).join('');
-    return hero + `<div class="cz-lists">${rail}<div>${pills}${grid ? `<div class="cz-grid">${grid}</div>` : '<div class="empty"><h2>Nothing here yet</h2></div>'}</div></div>`;
+      <b>${esc(i.t || '')}</b><small>${esc([i.yr, i.total && i.progress < i.total ? `${i.progress || 0}/${i.total}` : ''].filter(Boolean).join(' · '))}</small></a>`;
+    // Search, sort and genre, all instant (no reload)
+    const genres = [...new Set(its.filter((i) => i.status === st).flatMap((i) => i.genres || []))].sort();
+    const F = (ZF[kind + st] ||= { q: '', sort: 'score', genre: '' });
+    const SORTS = [['score', 'Highest score'], ['low', 'Lowest score'], ['title', 'Title A to Z'], ['year', 'Newest release'], ['old', 'Oldest release'], ['updated', 'Recently updated']];
+    const list = () => { const q = F.q.trim().toLowerCase(); const l = shown.filter((i) => (!q || (i.t || '').toLowerCase().includes(q)) && (!F.genre || (i.genres || []).includes(F.genre)));
+      const by = { score: (a, b) => (b.score ?? -1) - (a.score ?? -1), low: (a, b) => (a.score ?? 99) - (b.score ?? 99), title: (a, b) => (a.t || '').localeCompare(b.t || ''), year: (a, b) => (b.yr || 0) - (a.yr || 0), old: (a, b) => (a.yr || 9999) - (b.yr || 9999), updated: (a, b) => (b.updated || 0) - (a.updated || 0) }[F.sort];
+      return l.sort((a, b) => by(a, b) || (b.updated || 0) - (a.updated || 0)); };
+    const gridHTML = () => { const l = list(); return l.length ? l.map(card).join('') : '<div class="empty" style="grid-column:1/-1"><h2>No matches</h2><p>Try another search or genre.</p></div>'; };
+    setTimeout(() => {
+      const g = $('#czgrid'), cnt = $('#czcount'); if (!g) return;
+      const repaint = () => { g.innerHTML = gridHTML(); cnt.textContent = `${list().length.toLocaleString()} shown`; };
+      $('#czq').oninput = (e) => { F.q = e.target.value; repaint(); };
+      $('#czbar').addEventListener('pick', (e) => { const n = e.target.dataset.name; F[n] = e.detail; repaint(); });
+    }, 0);
+    const bar = `<div class="cz-bar" id="czbar"><label class="cz-search">${icon('search')}<input id="czq" placeholder="Search ${esc(word(st, kind).toLowerCase())}" value="${esc(F.q)}"></label>
+      <span class="cz-sel">${picker('sort', SORTS, F.sort)}</span>${genres.length ? `<span class="cz-sel">${picker('genre', [['', 'All genres'], ...genres.map((x) => [x, x])], F.genre)}</span>` : ''}<span class="cz-count" id="czcount">${list().length.toLocaleString()} shown</span></div>`;
+    const grid = gridHTML();
+    return hero + `<div class="cz-lists">${rail}<div>${pills}${shown.length ? `${bar}<div class="cz-grid" id="czgrid">${grid}</div>` : '<div class="empty"><h2>Nothing here yet</h2></div>'}</div></div>`;
   }
 
   // ── Listening: the same picture as on the site, with covers and artist photos ──
