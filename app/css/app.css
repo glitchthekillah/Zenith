@@ -1499,3 +1499,65 @@ body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 .cat-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 @media (max-width:700px){.cat-row{flex-wrap:wrap}.cat-acts{margin-left:68px}}
 .cat-t{flex:1;min-width:0;display:grid}.cat-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cat-t small{color:var(--mute)}
+/* Catalogued tab */
+.cz-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 28px 0;margin-bottom:24px;border:1px solid var(--line);background:linear-gradient(120deg,rgba(var(--amber-rgb),.10),rgba(140,107,255,.12) 60%,rgba(var(--pink-rgb),.10))}
+.cz-bg,.cz-fbg{position:absolute;inset:-40px;background:center/cover;filter:blur(38px) saturate(1.3);opacity:.38;pointer-events:none}
+.cz-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent,rgba(8,8,14,.55));pointer-events:none}
+.cz-hero>*{position:relative;z-index:1}
+.cz-id{display:flex;align-items:center;gap:16px}.cz-id>div{flex:1;min-width:0}
+.cz-id small{color:var(--mute);font-size:13px}.cz-id h1{margin:0;font:700 34px/1.1 var(--disp);letter-spacing:-.03em}
+.cz-av{width:68px;height:68px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font:700 28px var(--disp);background:var(--grad);color:var(--btn-ink);box-shadow:0 0 0 3px rgba(255,255,255,.12),0 12px 30px -10px rgba(var(--pink-rgb),.6)}
+.cz-stats{display:flex;flex-wrap:wrap;gap:10px 34px;margin:22px 0 18px}
+.cz-stats span{display:grid;color:var(--mute);font-size:12.5px}.cz-stats b{font:700 24px/1.1 var(--disp);color:var(--text);font-variant-numeric:tabular-nums}
+.cz-tabs{display:flex;gap:4px;border-top:1px solid var(--line);margin:0 -28px;padding:0 20px}
+.cz-tabs a{display:inline-flex;align-items:center;gap:8px;padding:14px 14px 13px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.cz-tabs a:hover{color:var(--text)}.cz-tabs a.on{color:var(--text);font-weight:600;border-image:var(--grad) 1;border-bottom-width:2px;border-bottom-style:solid}
+.cz-tabs .i{width:16px;height:16px}
+.cz-bar{display:block;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 0 5px}.cz-bar>i{display:block;height:100%;border-radius:inherit;background:var(--grad)}
+.cz-eyebrow{color:var(--amber);font-weight:600;font-size:13px}
+.cz-h{font:700 18px var(--disp);margin:26px 0 12px;display:flex;align-items:baseline;gap:8px}.cz-h small{color:var(--dim);font:500 13px Inter,sans-serif}
+.cz-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.cz-next{color:var(--mute)}.cz-next b{color:var(--text)}
+/* Up next: one big card for the latest, smaller tiles for the rest */
+.cz-feat{position:relative;overflow:hidden;display:flex;gap:26px;align-items:center;padding:22px;border-radius:22px;border:1px solid var(--line);background:var(--glass)}
+.cz-feat>img{position:relative;width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:14px;flex:none;box-shadow:0 20px 40px -18px #000}
+.cz-fbg{opacity:.45}.cz-ftext{position:relative;flex:1;min-width:0;max-width:560px}
+.cz-ftext h2{font:700 30px/1.15 var(--disp);letter-spacing:-.02em;margin:4px 0 6px}
+.cz-ftext>small{color:var(--mute)}
+.cz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.cz-tile{display:flex;gap:14px;padding:12px;border-radius:16px;background:var(--glass);border:1px solid var(--line);transition:background .15s}
+.cz-tile:hover{background:var(--glass2)}
+.cz-tile>img,.cz-tile>.ph{width:72px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;flex:none;background:var(--well)}
+.cz-tile>div{min-width:0;flex:1;display:flex;flex-direction:column}.cz-tile b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cz-tile .cz-next{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cz-tile small{color:var(--dim);font-size:12px}.cz-tile .cz-acts{margin-top:auto;padding-top:8px}
+/* My lists: kinds on the left, status pills, a dense poster wall */
+.cz-lists{display:grid;grid-template-columns:180px minmax(0,1fr);gap:24px;align-items:start}
+.cz-rail{position:sticky;top:12px;display:grid;gap:2px;padding:6px;border-radius:16px;background:var(--glass);border:1px solid var(--line)}
+.cz-rail a{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:11px;color:var(--mute);text-decoration:none;font-weight:500}
+.cz-rail a:hover{background:var(--glass2);color:var(--text)}.cz-rail a.on{background:var(--glass2);color:var(--text);font-weight:600;box-shadow:inset 3px 0 0 var(--amber)}
+.cz-rail small,.cz-pills small{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}
+.cz-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.cz-pills a{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;border:1px solid var(--line2);color:var(--mute);text-decoration:none;font-weight:500;font-size:13.5px}
+.cz-pills a:hover{color:var(--text)}.cz-pills a.on{background:var(--grad);color:var(--btn-ink);border-color:transparent;font-weight:600}.cz-pills a.on small{color:inherit;opacity:.7}
+.cz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:18px 14px}
+.cz-poster{display:grid;gap:3px;color:inherit;text-decoration:none;min-width:0}
+.cz-art{position:relative;display:block;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:var(--well);margin-bottom:5px;box-shadow:0 10px 24px -14px #000;transition:transform .2s var(--ease)}
+.cz-art img{width:100%;height:100%;object-fit:cover;display:block}.cz-art .ph{display:grid;place-items:center;height:100%;padding:8px;text-align:center;color:var(--mute);font-size:12px}
+.cz-poster:hover .cz-art{transform:translateY(-3px)}
+.cz-poster b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cz-poster small{color:var(--dim);font-size:12px}
+.cz-score{position:absolute;top:7px;left:7px;padding:2px 7px;border-radius:8px;font:700 12px var(--disp);font-style:normal;background:rgba(10,8,16,.78);color:var(--amber);backdrop-filter:blur(6px)}
+.cz-fav{position:absolute;top:7px;right:7px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:rgba(10,8,16,.78);color:var(--pink)}.cz-fav .i{width:13px;height:13px;fill:currentColor}
+.cz-hover{position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:center;gap:6px;padding:28px 0 10px;font-weight:600;font-size:13px;background:linear-gradient(transparent,rgba(0,0,0,.8));opacity:0;transition:opacity .15s}.cz-hover .i{width:14px;height:14px}
+.cz-poster:hover .cz-hover{opacity:1}
+.cz-art>.cz-bar{position:absolute;left:8px;right:8px;bottom:6px;margin:0}
+/* Listening */
+.cz-listen{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+.cz-big{grid-column:1/-1;padding:22px 24px;border-radius:20px;background:linear-gradient(120deg,rgba(var(--amber-rgb),.16),rgba(var(--pink-rgb),.14));border:1px solid var(--line)}
+.cz-bignums{display:flex;gap:40px;margin:6px 0}.cz-bignums span{display:grid;color:var(--mute)}.cz-bignums b{font:700 44px/1 var(--disp);color:var(--text);letter-spacing:-.03em}
+.cz-big p{margin:8px 0 0;color:var(--mute)}.cz-big p b{color:var(--text)}
+.cz-col{padding:6px 16px 12px;border-radius:18px;background:var(--glass);border:1px solid var(--line)}.cz-col .cz-h{margin:12px 0 6px}
+.cz-rank{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0}
+.cz-n{font:700 16px var(--disp);color:var(--dim);text-align:center}.cz-rank:first-of-type .cz-n{color:var(--amber)}
+.cz-rt{min-width:0}.cz-rt b,.cz-rt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cz-rt small{color:var(--mute);font-size:12px}.cz-rt .cz-bar{margin:5px 0 0;height:3px}
+.cz-pc{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.cz-lists{grid-template-columns:1fr}.cz-rail{position:static;display:flex;overflow-x:auto}.cz-feat{flex-direction:column;align-items:flex-start}.cz-tiles{grid-template-columns:1fr}.cz-hero{padding:20px 18px 0}.cz-tabs{margin:0 -18px;padding:0 8px;overflow-x:auto}}

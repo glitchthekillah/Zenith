@@ -19,33 +19,67 @@ const sc = (v) => (v == null ? '' : `<span class="cat-sc">${(+v).toFixed(1)}</sp
 const cover = (x, href, extra = '') => `<a class="card" ${href}><div class="art">${x.cover ? `<img loading="lazy" src="${esc(x.cover)}" alt="">` : `<span class="ph">${esc(x.t || '')}</span>`}${extra}</div><div class="meta"><b>${esc(x.t || '')}</b><small>${esc([x.yr, x.ty].filter(Boolean).join(' · '))}</small></div></a>`;
 const signIn = () => `<div class="empty"><h2>Sign in to your Zenith account</h2><p>Zenith Catalogued uses the same account: your lists, ratings and listening, right here.</p><button class="btn gold" data-acc-open="in">Sign in</button></div>`;
 
-route('catalogued', async (tab = '', kind = '') => {
+const abs = (u) => (!u ? '' : u.startsWith('/') ? SITE + u : u);
+const bar = (p) => `<i class="cz-bar"><i style="width:${Math.max(2, Math.min(100, p * 100)).toFixed(1)}%"></i></i>`;
+let LIST = null; // the profile, kept while you move between tabs
+
+route('catalogued', async (tab = '', kind = '', st = '') => {
   tab = String(tab).split('?')[0];
   if (!ready()) return signIn();
   const m = await me();
   if (!m) return `<div class="empty"><h2>Set up Catalogued</h2><p>Pick a username on Catalogued once, then everything shows up here.</p><button class="btn gold" data-open="${SITE}">Open Catalogued</button></div>`;
   if (!tab) tab = 'next';
-  const chips = `<div class="chips">${[['next', 'Up next'], ['lists', 'My lists'], ['listening', 'Listening']].map(([k, l]) => `<a class="chip ${k === tab ? 'on' : ''}" href="#/catalogued/${k}" style="text-decoration:none">${l}</a>`).join('')}</div>`;
-  const top = `<div class="page-head"><div><span class="kicker">Zenith Catalogued</span><h1>${esc(m.handle)}</h1></div><div class="acts"><button class="btn" data-open="${SITE}/u/${encodeURIComponent(m.handle)}">${icon('link')} Open profile</button></div></div>${chips}`;
+  const u = LIST && LIST.handle === m.handle && Date.now() - LIST.at < 60e3 ? LIST : (LIST = Object.assign(await call(`/u/${encodeURIComponent(m.handle)}`).catch(() => ({ items: [] })), { at: Date.now() }));
+  const items = u.items || [], rated = items.filter((i) => i.score != null);
+  const avg = rated.length ? rated.reduce((a, i) => a + +i.score, 0) / rated.length : null;
+  const now = items.filter((i) => i.status === 'Watching').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const bg = abs(u.banner) || now[0]?.cover || items[0]?.cover || '';
+  const TABS = [['next', 'Up next', 'play'], ['lists', 'My lists', 'grid'], ['listening', 'Listening', 'music']];
+  const hero = `<section class="cz-hero">${bg ? `<div class="cz-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}
+    <div class="cz-id">${u.avatar ? `<img class="cz-av" src="${esc(abs(u.avatar))}" alt="">` : `<span class="cz-av">${esc(m.handle[0].toUpperCase())}</span>`}
+      <div><small>Your Catalogued</small><h1>${esc(m.handle)}</h1></div>
+      <button class="btn small" data-open="${SITE}/u/${encodeURIComponent(m.handle)}">${icon('link')} Profile</button></div>
+    <div class="cz-stats"><span><b>${items.length.toLocaleString()}</b>on lists</span><span><b>${now.length}</b>in progress</span><span><b>${rated.length.toLocaleString()}</b>rated</span><span><b>${avg == null ? '–' : avg.toFixed(1)}</b>average score</span></div>
+    <nav class="cz-tabs">${TABS.map(([k, l, ic]) => `<a class="${k === tab ? 'on' : ''}" href="#/catalogued/${k}">${icon(ic)}${l}</a>`).join('')}</nav></section>`;
+
   if (tab === 'next') {
     const d = await call(`/watch?user=${encodeURIComponent(m.handle)}&m=upnext`).catch(() => ({ shows: [] }));
-    const rows = d.shows.map((x) => `<div class="cat-row" data-cat-key="${esc(x.key)}" data-cat-t="${esc(x.t)}" data-cat-ty="${esc(x.ty)}">${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span class="cat-t"><b>${esc(x.t)}</b><small>Next: ${esc(x.next)}${x.left > 1 ? ` · ${x.left} to go` : ''}</small></span>
-      <span class="cat-acts">${jf.ready() && x.key.startsWith('tmdb-tv') ? `<button class="btn small gold" data-cat-play="${esc(x.key)}" data-t="${esc(x.t)}">${icon('play')} Play</button>` : ''}<button class="btn small" data-cat-plus="${esc(x.key)}">+1 episode</button><button class="btn small" data-cat-rate>Rate</button></span></div>`).join('');
-    return top + (rows ? `<div class="cat-list">${rows}</div>` : '<div class="empty"><h2>Nothing in progress</h2><p>Shows and anime you\'re watching show up here with the next episode.</p></div>');
+    if (!d.shows.length) return hero + '<div class="empty"><h2>Nothing in progress</h2><p>Shows and anime you\'re watching show up here with the next episode.</p></div>';
+    const [first, ...rest] = d.shows;
+    const it = (x) => items.find((i) => i.key === x.key) || {};
+    const acts = (x) => `${jf.ready() && x.key.startsWith('tmdb-tv') ? `<button class="btn gold" data-cat-play="${esc(x.key)}" data-t="${esc(x.t)}">${icon('play')} Play</button>` : ''}<button class="btn" data-cat-plus="${esc(x.key)}">${icon('check')} Watched it</button><button class="btn" data-cat-rate>${icon('star')} Rate</button>`;
+    const prog = (x) => { const i = it(x); return i.total ? `${bar((i.progress || 0) / i.total)}<small>${i.progress || 0} of ${i.total} episodes${x.left > 1 ? ` · ${x.left} to go` : ''}</small>` : `<small>${x.left > 1 ? `${x.left} episodes to go` : 'Last one out'}</small>`; };
+    const feat = `<article class="cz-feat" data-cat-key="${esc(first.key)}" data-cat-t="${esc(first.t)}" data-cat-ty="${esc(first.ty)}">${first.cover ? `<div class="cz-fbg" style="background-image:url('${esc(first.cover)}')"></div><img src="${esc(first.cover)}" alt="">` : ''}
+      <div class="cz-ftext"><small class="cz-eyebrow">Pick up where you left off</small><h2>${esc(first.t)}</h2><p class="cz-next">Next: <b>${esc(first.next)}</b></p>${prog(first)}<div class="cz-acts">${acts(first)}</div></div></article>`;
+    const cards = rest.map((x) => `<article class="cz-tile" data-cat-key="${esc(x.key)}" data-cat-t="${esc(x.t)}" data-cat-ty="${esc(x.ty)}">${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : '<span class="ph"></span>'}
+      <div><b>${esc(x.t)}</b><span class="cz-next">${esc(x.next)}</span>${prog(x)}<div class="cz-acts">${acts(x).replaceAll('class="btn', 'class="btn small')}</div></div></article>`).join('');
+    return hero + feat + (cards ? `<h3 class="cz-h">Also watching <small>${rest.length}</small></h3><div class="cz-tiles">${cards}</div>` : '');
   }
+
   if (tab === 'lists') {
-    const u = await call(`/u/${encodeURIComponent(m.handle)}`);
-    const have = KINDS.filter(([k]) => u.items.some((i) => i.ty === k));
-    if (!kind) kind = have[0]?.[0] || 'Anime';
-    const its = u.items.filter((i) => i.ty === kind), order = ['Watching', 'Rewatching', 'Finished', 'Completed', 'Paused', 'Planning', 'Dropped', 'Owned'];
-    const groups = order.map((st) => [st, its.filter((i) => i.status === st)]).filter(([, l]) => l.length);
-    return top + `<div class="chips small">${have.map(([k, l]) => `<a class="chip ${k === kind ? 'on' : ''}" href="#/catalogued/lists/${k}" style="text-decoration:none">${l}</a>`).join('')}</div>`
-      + (groups.map(([st, l]) => `<section class="row"><div class="row-head"><h3>${word(st, kind)} <small class="hint">${l.length}</small></h3></div><div class="grid">${l.map((i) => cover(i, `href="#/catalogued/lists/${kind}" data-cat-key="${esc(i.key)}" data-cat-t="${esc(i.t)}" data-cat-ty="${esc(i.ty)}" data-cat-rate`, i.score != null ? sc(i.score) : '')).join('')}</div></section>`).join('') || '<div class="empty"><h2>Nothing here yet</h2></div>');
+    const have = KINDS.filter(([k]) => items.some((i) => i.ty === k));
+    if (!kind || !have.some(([k]) => k === kind)) kind = have[0]?.[0] || 'Anime';
+    const its = items.filter((i) => i.ty === kind), order = ['Watching', 'Rewatching', 'Finished', 'Completed', 'Paused', 'Planning', 'Dropped', 'Owned'];
+    const sts = order.filter((s) => its.some((i) => i.status === s));
+    if (!sts.includes(st)) st = sts[0] || '';
+    const shown = its.filter((i) => i.status === st).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.updated || 0) - (a.updated || 0));
+    const rail = `<aside class="cz-rail">${have.map(([k, l]) => `<a class="${k === kind ? 'on' : ''}" href="#/catalogued/lists/${k}"><span>${l}</span><small>${items.filter((i) => i.ty === k).length}</small></a>`).join('')}</aside>`;
+    const pills = `<div class="cz-pills">${sts.map((s) => `<a class="${s === st ? 'on' : ''}" href="#/catalogued/lists/${kind}/${s}">${word(s, kind)} <small>${its.filter((i) => i.status === s).length}</small></a>`).join('')}</div>`;
+    const grid = shown.map((i) => `<a class="cz-poster" href="#/catalogued/lists/${kind}/${st}" data-cat-key="${esc(i.key)}" data-cat-t="${esc(i.t)}" data-cat-ty="${esc(i.ty)}" data-cat-rate title="${esc(i.t)}">
+      <span class="cz-art">${i.cover ? `<img loading="lazy" src="${esc(i.cover)}" alt="">` : `<span class="ph">${esc(i.t || '')}</span>`}${i.score != null ? `<em class="cz-score">${(+i.score).toFixed(1)}</em>` : ''}${i.fav ? `<em class="cz-fav">${icon('heart')}</em>` : ''}<span class="cz-hover">${icon('star')} Rate</span>${i.total && i.progress && i.progress < i.total ? bar(i.progress / i.total) : ''}</span>
+      <b>${esc(i.t || '')}</b><small>${esc([i.yr, i.total && i.progress < i.total ? `${i.progress || 0}/${i.total}` : ''].filter(Boolean).join(' · '))}</small></a>`).join('');
+    return hero + `<div class="cz-lists">${rail}<div>${pills}${grid ? `<div class="cz-grid">${grid}</div>` : '<div class="empty"><h2>Nothing here yet</h2></div>'}</div></div>`;
   }
+
   const d = await call(`/listening?user=${encodeURIComponent(m.handle)}&range=month&n=10&tz=${new Date().getTimezoneOffset()}`).catch(() => null);
-  if (!d || !d.total?.n) return top + '<div class="empty"><h2>No listening this month</h2><p>Play music in Zenith (signed in) or use the Zenith Tracker, and it lands here.</p></div>';
-  const bars = (rows, sub) => rows.map((r, i) => `<div class="trk"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(r.name)}</b>${sub ? `<small>${esc(r.artist || '')}</small>` : ''}</span><span class="trk-d">${r.n}</span><span></span></div>`).join('');
-  return top + `<p class="hint">${d.total.n.toLocaleString()} plays this month · ${Math.round((d.total.ms || 0) / 3.6e6)} hours</p><div class="cat-cols"><div><h3>Top artists</h3><div class="trk-list">${bars(d.artists)}</div></div><div><h3>Top songs</h3><div class="trk-list">${bars(d.tracks, true)}</div></div><div><h3>Top albums</h3><div class="trk-list">${bars(d.albums, true)}</div></div></div>`;
+  if (!d || !d.total?.n) return hero + '<div class="empty"><h2>No listening this month</h2><p>Play music in Zenith (signed in) or use the Zenith Tracker, and it lands here.</p></div>';
+  const ranks = (rows, sub) => { const max = rows[0]?.n || 1; return rows.map((r, i) => `<div class="cz-rank"><span class="cz-n">${i + 1}</span><span class="cz-rt"><b>${esc(r.name)}</b>${sub ? `<small>${esc(r.artist || '')}</small>` : ''}${bar(r.n / max)}</span><span class="cz-pc">${r.n.toLocaleString()}</span></div>`).join(''); };
+  const top = d.artists?.[0];
+  return hero + `<div class="cz-listen">
+    <article class="cz-big"><small class="cz-eyebrow">This month</small><div class="cz-bignums"><span><b>${d.total.n.toLocaleString()}</b>plays</span><span><b>${Math.round((d.total.ms || 0) / 3.6e6)}</b>hours</span></div>${top ? `<p>Most played: <b>${esc(top.name)}</b>, ${top.n.toLocaleString()} plays</p>` : ''}</article>
+    <section class="cz-col"><h3 class="cz-h">Top artists</h3>${ranks(d.artists || [])}</section>
+    <section class="cz-col"><h3 class="cz-h">Top songs</h3>${ranks(d.tracks || [], true)}</section>
+    <section class="cz-col"><h3 class="cz-h">Top albums</h3>${ranks(d.albums || [], true)}</section></div>`;
 });
 
 // ── Rate or update anything (also from movie and show pages) ────────────
@@ -70,7 +104,7 @@ export async function rateDialog(key, title, ty) {
       await call(`/entry/${encodeURIComponent(key)}`, { method: 'PUT', body: { status: st, progress: eps ? Math.max(0, +f.pr.value || 0) : done ? 1 : 0 } });
       if (!f.none.checked) await call('/rating', { method: 'PUT', body: { key, score: +f.sc.value, note: f.note.value.trim(), label: m.t || title } });
       else if (r) await call(`/rating?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
-      dlg.close(); toast('Saved to Catalogued', 'ok'); paintRateButtons();
+      dlg.close(); LIST = null; toast('Saved to Catalogued', 'ok'); paintRateButtons();
     } catch (x) { toast(x.message, 'err'); b.disabled = false; }
   };
 }
@@ -105,7 +139,7 @@ document.addEventListener('click', async (e) => {
   const rate = e.target.closest('[data-cat-rate]');
   if (rate) { e.preventDefault(); const row = rate.closest('[data-cat-key]'); return rateDialog(row.dataset.catKey, row.dataset.catT, row.dataset.catTy); }
   const plus = e.target.closest('[data-cat-plus]');
-  if (plus) { plus.disabled = true; try { const d = await call(`/media/${encodeURIComponent(plus.dataset.catPlus)}`), cur = d.mine?.entry?.progress || 0, total = d.media?.total || 0; await call(`/entry/${encodeURIComponent(plus.dataset.catPlus)}`, { method: 'PUT', body: { status: total && cur + 1 >= total ? 'Completed' : 'Watching', progress: cur + 1 } }); toast('Marked on Catalogued', 'ok'); location.hash = '#/catalogued/next?' + Date.now(); } catch (x) { toast(x.message, 'err'); plus.disabled = false; } return; }
+  if (plus) { plus.disabled = true; LIST = null; try { const d = await call(`/media/${encodeURIComponent(plus.dataset.catPlus)}`), cur = d.mine?.entry?.progress || 0, total = d.media?.total || 0; await call(`/entry/${encodeURIComponent(plus.dataset.catPlus)}`, { method: 'PUT', body: { status: total && cur + 1 >= total ? 'Completed' : 'Watching', progress: cur + 1 } }); toast('Marked on Catalogued', 'ok'); location.hash = '#/catalogued/next?' + Date.now(); } catch (x) { toast(x.message, 'err'); plus.disabled = false; } return; }
   const play = e.target.closest('[data-cat-play]');
   if (play) { const tmdb = play.dataset.catPlay.split(':')[1]; const s = await jf.findTmdb('tv', tmdb, play.dataset.t).catch(() => null); if (s) location.hash = `#/item/${s.Id}`; else toast("That show isn't on your Jellyfin server", 'err'); }
 });
