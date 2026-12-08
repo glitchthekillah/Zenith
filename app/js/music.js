@@ -404,10 +404,10 @@ const scrobble = {
 function bar() {
   let b = $('#mus-bar'); if (b) return b;
   b = document.createElement('div'); b.id = 'mus-bar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Music player');
-  b.innerHTML = `<div class="mb-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div>
-    <div class="mb-in"><div class="mb-left"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a><span class="mb-like"></span></div>
-    <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
+  b.innerHTML = `<div class="mb-in"><div class="mb-left"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a><span class="mb-like"></span></div>
+    <div class="mb-center"><div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
       <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
+      <div class="mb-prog"><span class="mb-t1">0:00</span><div class="mb-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div><span class="mb-t2">0:00</span></div></div>
     <div class="mb-side"><span class="mb-time"></span><a class="icon-btn" href="#/nowplaying" data-mb-lyr aria-label="Lyrics" title="Lyrics">${icon('mic')}</a><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><span class="vol-wrap"><button class="icon-btn vol-ic" data-mb-mute aria-label="Mute">${icon(settings.music.volume ? 'volume' : 'mute')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}" style="--v:${Math.round(settings.music.volume * 100)}%"></span><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
   document.body.appendChild(b); return b;
 }
@@ -437,6 +437,7 @@ function tick() {
   const d = player.cur?.buf.duration || secs(player.now || {}), p = position();
   const nv = $('#np-view'); if (nv && !seeking) { nv.querySelector('.np-time').textContent = `${fmtTime(p)} / ${fmtTime(d)}`; nv.querySelector('[data-mb-seek]').value = d ? Math.round((p / d) * 1000) : 0; nv.querySelector('.np-seek i').style.width = `${d ? (p / d) * 100 : 0}%`; }
   const b = $('#mus-bar'); if (!b || b.hidden) return;
+  b.querySelector('.mb-t1').textContent = fmtTime(player.cur ? p : 0); b.querySelector('.mb-t2').textContent = fmtTime(d || 0);
   b.querySelector('.mb-time').textContent = player.cur ? `${fmtTime(p)} / ${fmtTime(d)}` : player.playing ? 'Loading…' : `0:00 / ${fmtTime(d)}`;
   if (!seeking) { b.querySelector('[data-mb-seek]').value = d ? Math.round((p / d) * 1000) : 0; b.querySelector('.mb-seek i').style.width = `${d ? (p / d) * 100 : 0}%`; }
 }
@@ -581,16 +582,20 @@ function paintNP() {
   let np = $('#mus-np'); const t = player.now;
   if (!document.body.classList.contains('mus-np-on') || !t) { np?.remove(); return; }
   if (!np) { np = document.createElement('aside'); np.id = 'mus-np'; document.body.append(np); }
-  if (player.view !== 'np') { np.dataset.for = ''; delete np.dataset.lyr; const sc = np.querySelector('.q-body')?.scrollTop || 0; np.innerHTML = `${qTabs(player.view)}<div class="q-body">${queueHTML()}</div>`; np.querySelector('.q-body').scrollTop = sc; return; }
+  if (player.view !== 'np') { np.dataset.for = ''; delete np.dataset.lyr; const sc = np.querySelector('.q-body')?.scrollTop || 0; np.innerHTML = `<div class="np-top">${qTabs(player.view).replace(/<button class="[^"]*" data-npv="np">Now playing<\/button>/, '')}<button class="icon-btn small" data-npv="np" aria-label="Close queue" title="Close">${icon('x')}</button></div><div class="q-body">${queueHTML()}</div>`; np.querySelector('.q-body').scrollTop = sc; return; }
   if (np.dataset.for !== t.Id) {
     np.dataset.for = t.Id; const art = artOf(t, 600);
-    np.innerHTML = `${qTabs('np')}<b class="np-h">${esc(t.Album || 'Now playing')}</b>${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
+    np.innerHTML = `<div class="np-top"><b class="np-ctx">${esc(player.from || t.Album || 'Now playing')}</b><button class="icon-btn small" data-npv="queue" aria-label="Open queue" title="Queue">${icon('list')}</button></div><div class="np-scroll">${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
       <div class="np-row"><span><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span>${heart(t)}</div>
-      <a class="np-lyr" href="#/nowplaying" hidden><b>Lyrics</b><div></div></a><div class="np-up"></div>`;
+      <a class="np-card np-lyr" href="#/nowplaying" hidden><b>Lyrics</b><div></div></a>
+      ${t.Album ? `<a class="np-card np-alb" href="${t._local ? `#/lalbum/${encodeURIComponent(albumKey(t._local))}` : t.AlbumId ? `#/album/${t.AlbumId}` : '#/nowplaying'}"><small>From the album</small><b>${esc(t.Album)}</b>${t.ProductionYear ? `<small>${t.ProductionYear}</small>` : ''}</a>` : ''}
+      <div class="np-card"><div class="np-card-h"><b>Credits</b></div>${(t.ArtistItems?.length ? t.ArtistItems : by(t).split(/,\s*/).filter(Boolean).map((n) => ({ Name: n }))).map((a, i) => `<div class="np-credit">${a.Id ? `<a href="#/artist/${a.Id}"><b>${esc(a.Name)}</b></a>` : `<b>${esc(a.Name)}</b>`}<small>${i ? 'Featured artist' : 'Main artist'}</small></div>`).join('')}</div>
+      <div class="np-card np-up"></div></div>`;
     lyricsOf(t).then((l) => { if (np.dataset.for !== t.Id || !l) return; np.querySelector('.np-lyr').hidden = false; np.dataset.lyr = 1; sideLyr(); });
   }
   const up = upcoming(3);
-  np.querySelector('.np-up').innerHTML = up.length ? `<b class="np-h">${player.manual.length ? 'Next in queue' : `Next from: ${esc(player.from || 'your list')}`}</b>${up.map(({ t: u, man, pos }) => `<div class="lib-row" ${man != null ? `data-qman="${man}"` : `data-qpos="${pos}"`}>${artOf(u, 96) ? `<img class="lib-art" src="${esc(artOf(u, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span></div>`).join('')}` : '';
+  np.querySelector('.np-up').hidden = !up.length;
+  np.querySelector('.np-up').innerHTML = up.length ? `<div class="np-card-h"><b>${player.manual.length ? 'Next in queue' : `Next from: ${esc(player.from || 'your list')}`}</b><button class="np-link" data-npv="queue">Open queue</button></div>${up.slice(0, 1).map(({ t: u, man, pos }) => `<div class="lib-row" ${man != null ? `data-qman="${man}"` : `data-qpos="${pos}"`}>${artOf(u, 96) ? `<img class="lib-art" src="${esc(artOf(u, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span></div>`).join('')}` : '';
 }
 // The lyrics preview on the right shows the current line and the two after it
 function sideLyr() {
