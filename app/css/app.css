@@ -1426,3 +1426,5 @@ body.phone #np-view{grid-template-columns:1fr;gap:20px;min-height:0}body.phone .
 body.tv #np-view{gap:60px}body.tv .np-info h1{font-size:52px}
 .lib-folders{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.lib-folders .chip{display:inline-flex;align-items:center;gap:6px;background:var(--well);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px}
 .vid-list{display:grid;gap:4px}.lvid{width:100%;max-height:70vh;border-radius:12px;background:#000}
+/* Gradient text (the name in the greeting, page titles) is see-through, so a text shadow shows through it as a muddy smear: those get a drop shadow behind the letters instead */
+:where(:root:not([data-theme=light])) :is(.hello h1 em,.page-head h1){text-shadow:none;filter:drop-shadow(0 2px 10px rgba(0,0,0,.55))}
