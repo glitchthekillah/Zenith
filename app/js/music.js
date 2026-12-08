@@ -771,7 +771,7 @@ export const musicPlayer = { toggle, get playing() { return player.playing; } };
     const h1 = h.querySelector('h1'), n = h1?.textContent.length || 0; if (h1) h1.style.fontSize = n > 44 ? 'clamp(28px,3vw,40px)' : n > 24 ? 'clamp(34px,4vw,56px)' : '';
     const acts = h.querySelector('.acts'); if (acts) { const bar = document.createElement('div'); bar.className = 'mus-bar'; bar.append(acts); h.after(bar); }
   };
-  const go = () => { const v = document.getElementById('view'); if (!v) return setTimeout(go, 200); new MutationObserver(band).observe(v, { childList: true }); band(); }; go(); }
+  const go = () => { const v = document.getElementById('view'); if (!v) return setTimeout(go, 200); let last = location.hash; new MutationObserver(() => { if (location.hash !== last) { last = location.hash; v.scrollTop = 0; } band(); }).observe(v, { childList: true }); band(); }; go(); }
 // Volume: the bar fills with the Zenith gradient; the speaker mutes and brings it back
 function setVol(v, saveIt = true) {
   if (v > 0) settings.music.lastVol = v;
