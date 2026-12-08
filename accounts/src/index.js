@@ -21,7 +21,14 @@ const VAULT_MAX = 900_000;
 const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 // Simple fixed-window limit (per email and per address) against password guessing
+// Workers KV backs up sign-in sessions on days D1 has used its free daily writes (KV: the "SESSIONS" binding)
+let KV = null;
+const KV_TTL = 60 * 86400;
+
 async function limited(db, key, max, windowSeconds) {
+  try { return await limitedD1(db, key, max, windowSeconds); } catch { return false; } // can't count tries without writes: let it through
+}
+async function limitedD1(db, key, max, windowSeconds) {
   const t = now();
   const row = await db.prepare('SELECT count, since FROM attempts WHERE key = ?').bind(key).first();
   if (!row || t - row.since > windowSeconds) { await db.prepare('INSERT OR REPLACE INTO attempts (key, count, since) VALUES (?, 1, ?)').bind(key, t).run(); return false; }
@@ -33,15 +40,21 @@ async function limited(db, key, max, windowSeconds) {
 async function session(req, db) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token || token.length > 100) return null;
-  const s = await db.prepare('SELECT id, user_id, seen FROM sessions WHERE token_hash = ?').bind(await sha(token)).first();
-  if (!s) return null;
-  if (now() - s.seen > 3600) await db.prepare('UPDATE sessions SET seen = ? WHERE id = ?').bind(now(), s.id).run();
+  const hash = await sha(token);
+  const s = await db.prepare('SELECT id, user_id, seen FROM sessions WHERE token_hash = ?').bind(hash).first();
+  if (!s) { const k = KV && await KV.get('s:' + hash, 'json').catch(() => null); return k ? { id: k.id, user_id: k.user_id, seen: k.seen, kv: hash } : null; }
+  if (now() - s.seen > 3600) await db.prepare('UPDATE sessions SET seen = ? WHERE id = ?').bind(now(), s.id).run().catch(() => {});
   return s;
 }
 async function newSession(db, userId, device) {
-  const token = random(32), id = crypto.randomUUID();
-  await db.prepare('INSERT INTO sessions (id, user_id, token_hash, device, created, seen) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, userId, await sha(token), String(device || 'Device').slice(0, 60), now(), now()).run();
+  const token = random(32), id = crypto.randomUUID(), hash = await sha(token), dev = String(device || 'Device').slice(0, 60);
+  try {
+    await db.prepare('INSERT INTO sessions (id, user_id, token_hash, device, created, seen) VALUES (?, ?, ?, ?, ?, ?)').bind(id, userId, hash, dev, now(), now()).run();
+  } catch (err) {
+    if (!KV) throw err;
+    // D1 is out of writes for today: keep the session in KV (moved into D1 later)
+    await KV.put('s:' + hash, JSON.stringify({ id, user_id: userId, device: dev, created: now(), seen: now() }), { expirationTtl: KV_TTL });
+  }
   return { token, sessionId: id };
 }
 // The owner (set with `wrangler secret put OWNER_EMAIL`) sees crash reports in the portal
@@ -75,6 +88,7 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), db = env.DB;
+    KV = env.SESSIONS || null;
     // account.glitchthekillah.com is the account portal: one page that talks to this API like the apps do
     if (url.hostname === 'account.glitchthekillah.com') return new Response(PORTAL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; connect-src https://accounts.glitchthekillah.com https://catalogued.glitchthekillah.com; frame-ancestors 'none'" } });
     const ip = req.headers.get('cf-connecting-ip') || 'local';
@@ -144,7 +158,7 @@ export default {
         if (await limited(db, `login:${email}`, 10, 900) || await limited(db, `login-ip:${ip}`, 40, 900)) return fail(429, 'Too many tries. Wait 15 minutes and try again.');
         const u = await db.prepare('SELECT id, auth_hash, auth_salt, wrapped_key FROM users WHERE email = ?').bind(email).first();
         if (!u || !same(await sha(body.auth + u.auth_salt), u.auth_hash)) return fail(401, byName ? 'Wrong username or password.' : 'Wrong email or password.');
-        await db.prepare('DELETE FROM attempts WHERE key = ?').bind(`login:${email}`).run();
+        await db.prepare('DELETE FROM attempts WHERE key = ?').bind(`login:${email}`).run().catch(() => {});
         return json({ ...(await newSession(db, u.id, body.device)), wrapped: u.wrapped_key, email, usernames: await namesOf(db, u.id) });
       }
 
@@ -287,7 +301,8 @@ export default {
       }
       const one = path.match(/^\/v1\/sessions\/([0-9a-f-]{36}|current)$/);
       if (one && req.method === 'DELETE') {
-        await db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').bind(one[1] === 'current' ? s.id : one[1], s.user_id).run();
+        if (s.kv && (one[1] === 'current' || one[1] === s.id)) await KV.delete('s:' + s.kv); // signing out of a session that lives in KV
+        else await db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').bind(one[1] === 'current' ? s.id : one[1], s.user_id).run();
         return json({ ok: true });
       }
 

@@ -11,5 +11,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "zenith-accounts", "database_id": "45f94599-9aff-47eb-a24e-201872aa0251" }
   ],
+  // Sign-in sessions go here when D1 is out of its daily writes, so people can always sign in
+  "kv_namespaces": [{ "binding": "SESSIONS", "id": "9011330f441d4c8682f5466602001a86" }],
   "observability": { "enabled": true }
 }
