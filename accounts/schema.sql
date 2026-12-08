@@ -54,3 +54,14 @@ CREATE TABLE IF NOT EXISTS report_groups (
   sig TEXT PRIMARY KEY, app TEXT, kind TEXT, message TEXT, first INTEGER, last INTEGER, count INTEGER,
   status TEXT, note TEXT
 );
+
+-- Usernames: one per account (the owner's account holds two, "glitch" and "glitchthekillah").
+-- key is the lowercase name (unique, so case never matters); name keeps the casing people chose.
+-- Any Zenith app can sign in with a username instead of the email address.
+CREATE TABLE IF NOT EXISTS names (
+  key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  user_id TEXT,                    -- NULL: held for the owner until the owner's account exists
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS names_user ON names (user_id);

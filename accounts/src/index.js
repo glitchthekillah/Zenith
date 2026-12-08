@@ -45,6 +45,28 @@ async function newSession(db, userId, device) {
   return { token, sessionId: id };
 }
 // The owner (set with `wrangler secret put OWNER_EMAIL`) sees crash reports in the portal
+// ---- Usernames ----
+const NAME = /^[A-Za-z0-9_]{3,20}$/;
+const OWNER_NAMES = ['glitch', 'glitchthekillah'];
+// Look-alikes of the owner's names are blocked too: case, digits, underscores and i/l/1, o/0 swaps don't make a different name
+const skeleton = (n) => n.toLowerCase().replace(/1/g, 'l').replace(/0/g, 'o').replace(/[_\d]/g, '').replace(/i/g, 'l');
+const ownerLike = (n) => skeleton(n).includes(skeleton('glitch'));
+async function nameProblem(db, name, userId, owner) {
+  if (!NAME.test(name)) return 'Use 3 to 20 letters, numbers or underscores.';
+  if (!owner && ownerLike(name)) return 'That name is reserved.';
+  const t = await db.prepare('SELECT user_id FROM names WHERE key = ?').bind(name.toLowerCase()).first();
+  if (t && t.user_id !== userId) return 'That name is taken.';
+  return null;
+}
+// Someone's username(s), or [] (the names table may not exist yet on an older database)
+const namesOf = async (db, userId) => { try { return (await db.prepare('SELECT name FROM names WHERE user_id = ? ORDER BY created').bind(userId).all()).results.map((r) => r.name); } catch { return []; } };
+// "email or username" -> the account's email ('' if there's no such username)
+async function resolve(db, raw) {
+  if (raw.includes('@')) return raw;
+  if (!NAME.test(raw)) return '';
+  try { const r = await db.prepare('SELECT u.email FROM names n JOIN users u ON u.id = n.user_id WHERE n.key = ?').bind(raw.toLowerCase()).first(); return r?.email || ''; } catch { return ''; }
+}
+
 const isOwner = (u, env) => !!(u?.email && env.OWNER_EMAIL && u.email.toLowerCase() === env.OWNER_EMAIL.toLowerCase().trim());
 // Unknown emails get a stable made-up salt, so nobody can find out who has an account
 const fakeSalt = async (secret, email) => (await sha(`${secret}|${email}`)).slice(0, 24);
@@ -62,7 +84,10 @@ export default {
       if (text.length > VAULT_MAX + 10_000) return fail(413, 'That is too much data.');
       try { body = text ? JSON.parse(text) : {}; } catch { return fail(400, 'Bad request.'); }
     }
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    // Sign-in accepts an email address or a username in the same field
+    const ident = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const byName = ident && !ident.includes('@');
+    const email = byName && ['/v1/prelogin', '/v1/login', '/v1/recover/prelogin', '/v1/recover'].includes(path) ? await resolve(db, ident) : ident;
     try {
       if (path === '/v1/health') return json({ ok: true });
 
@@ -91,9 +116,9 @@ export default {
 
       // Step 1 of signing in: the salt for this email (or a convincing fake one)
       if (path === '/v1/prelogin' && req.method === 'POST') {
-        if (!EMAIL.test(email)) return fail(400, 'Enter a valid email address.');
-        const u = await db.prepare('SELECT kdf_salt FROM users WHERE email = ?').bind(email).first();
-        return json({ salt: u?.kdf_salt || await fakeSalt(env.SECRET || 'zenith', email) });
+        if (!EMAIL.test(email) && !(byName && NAME.test(ident))) return fail(400, 'Enter your email address or username.');
+        const u = email && await db.prepare('SELECT kdf_salt FROM users WHERE email = ?').bind(email).first();
+        return json({ salt: u?.kdf_salt || await fakeSalt(env.SECRET || 'zenith', email || ident) });
       }
 
       if (path === '/v1/signup' && req.method === 'POST') {
@@ -103,24 +128,30 @@ export default {
         if (!need.every((k) => field(body[k]))) return fail(400, 'Bad request.');
         if (await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) return fail(409, 'There is already a Zenith account with that email. Sign in instead.');
         const id = crypto.randomUUID(), authSalt = random(16), recSalt = random(16);
+        const wanted = typeof body.username === 'string' ? body.username.trim() : '';
+        const ownerSignup = !!env.OWNER_EMAIL && email === env.OWNER_EMAIL.toLowerCase().trim();
+        if (wanted) { const bad = await nameProblem(db, wanted, null, ownerSignup); if (bad) return fail(409, bad); }
         await db.prepare('INSERT INTO users (id, email, kdf_salt, auth_hash, auth_salt, wrapped_key, recovery_hash, recovery_salt, recovery_wrapped, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .bind(id, email, body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, await sha(body.recoveryAuth + recSalt), `${body.recoverySalt}|${recSalt}`, body.recoveryWrapped, now()).run();
-        return json({ ...(await newSession(db, id, body.device)), wrapped: body.wrapped });
+        if (ownerSignup) await db.prepare('UPDATE names SET user_id = ? WHERE user_id IS NULL').bind(id).run().catch(() => {});
+        else if (wanted) await db.prepare('INSERT INTO names (key, name, user_id, created) VALUES (?, ?, ?, ?)').bind(wanted.toLowerCase(), wanted, id, now()).run().catch(() => {});
+        return json({ ...(await newSession(db, id, body.device)), wrapped: body.wrapped, email, usernames: await namesOf(db, id) });
       }
 
       if (path === '/v1/login' && req.method === 'POST') {
-        if (!EMAIL.test(email) || !field(body.auth)) return fail(400, 'Bad request.');
+        if (!field(body.auth) || (!EMAIL.test(email) && !(byName && NAME.test(ident)))) return fail(400, 'Bad request.');
+        if (!email) { await limited(db, `login-ip:${ip}`, 40, 900); return fail(401, 'Wrong username or password.'); }
         if (await limited(db, `login:${email}`, 10, 900) || await limited(db, `login-ip:${ip}`, 40, 900)) return fail(429, 'Too many tries. Wait 15 minutes and try again.');
         const u = await db.prepare('SELECT id, auth_hash, auth_salt, wrapped_key FROM users WHERE email = ?').bind(email).first();
-        if (!u || !same(await sha(body.auth + u.auth_salt), u.auth_hash)) return fail(401, 'Wrong email or password.');
+        if (!u || !same(await sha(body.auth + u.auth_salt), u.auth_hash)) return fail(401, byName ? 'Wrong username or password.' : 'Wrong email or password.');
         await db.prepare('DELETE FROM attempts WHERE key = ?').bind(`login:${email}`).run();
-        return json({ ...(await newSession(db, u.id, body.device)), wrapped: u.wrapped_key });
+        return json({ ...(await newSession(db, u.id, body.device)), wrapped: u.wrapped_key, email, usernames: await namesOf(db, u.id) });
       }
 
       // Forgot password: the recovery code proves it's you and unlocks the data key, then a new password is set
       if (path === '/v1/recover/prelogin' && req.method === 'POST') {
         const u = EMAIL.test(email) && await db.prepare('SELECT recovery_salt FROM users WHERE email = ?').bind(email).first();
-        return json({ salt: u ? u.recovery_salt.split('|')[0] : await fakeSalt((env.SECRET || 'zenith') + 'r', email) });
+        return json({ salt: u ? u.recovery_salt.split('|')[0] : await fakeSalt((env.SECRET || 'zenith') + 'r', email || ident) });
       }
       if (path === '/v1/recover' && req.method === 'POST') {
         if (!EMAIL.test(email) || !field(body.recoveryAuth)) return fail(400, 'Bad request.');
@@ -133,7 +164,15 @@ export default {
           db.prepare('UPDATE users SET kdf_salt = ?, auth_hash = ?, auth_salt = ?, wrapped_key = ? WHERE id = ?').bind(body.salt, await sha(body.auth + authSalt), authSalt, body.wrapped, u.id),
           db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
         ]);
-        return json(await newSession(db, u.id, body.device));
+        return json({ ...(await newSession(db, u.id, body.device)), email });
+      }
+
+      // Is a username free? (no account needed, for sign-up forms)
+      if (path === '/v1/username' && req.method === 'GET') {
+        const n = String(url.searchParams.get('name') || '').trim();
+        if (await limited(db, `name:${ip}`, 120, 3600)) return fail(429, 'Too many checks. Try again later.');
+        const bad = await nameProblem(db, n, null, false).catch(() => null);
+        return json({ available: !bad, error: bad || undefined });
       }
 
       // TV pairing, step 1 (no account needed): the TV shows a short code
@@ -179,7 +218,24 @@ export default {
       if (path === '/v1/me' && req.method === 'GET') {
         const u = await db.prepare('SELECT email, created FROM users WHERE id = ?').bind(s.user_id).first();
         const v = await db.prepare('SELECT updated, length(data) AS size FROM vaults WHERE user_id = ?').bind(s.user_id).first();
-        return json({ email: u?.email, created: u?.created, vault: v ? { updated: v.updated, size: v.size } : null, owner: isOwner(u, env) });
+        return json({ email: u?.email, created: u?.created, usernames: await namesOf(db, s.user_id), vault: v ? { updated: v.updated, size: v.size } : null, owner: isOwner(u, env) });
+      }
+      // Pick or change your username (one per account; the owner's two are fixed)
+      if (path === '/v1/username' && req.method === 'POST') {
+        const u = await db.prepare('SELECT email FROM users WHERE id = ?').bind(s.user_id).first();
+        if (isOwner(u, env)) return fail(400, 'Your usernames are fixed.');
+        const n = String(body.username || '').trim();
+        if (await limited(db, `rename:${s.user_id}`, 10, 86400)) return fail(429, 'You changed your username a lot today. Try again tomorrow.');
+        const bad = await nameProblem(db, n, s.user_id, false); if (bad) return fail(409, bad);
+        try {
+          await db.batch([
+            db.prepare('DELETE FROM names WHERE user_id = ? AND key != ?').bind(s.user_id, n.toLowerCase()),
+            db.prepare('INSERT INTO names (key, name, user_id, created) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name WHERE names.user_id = excluded.user_id').bind(n.toLowerCase(), n, s.user_id, now()),
+          ]);
+        } catch { return fail(409, 'That name is taken.'); }
+        // Catalogued shows the same name (its profile address follows it)
+        if (env.CATALOGUED) await env.CATALOGUED.prepare('UPDATE profiles SET handle = ? WHERE user_id = ?').bind(n, s.user_id).run().catch(() => {});
+        return json({ usernames: await namesOf(db, s.user_id) });
       }
       // ---- Reports dashboard: the owner only ----
       if (path.startsWith('/v1/reports')) {

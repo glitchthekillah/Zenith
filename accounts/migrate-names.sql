@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS names (key TEXT PRIMARY KEY, name TEXT NOT NULL, user_id TEXT, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS names_user ON names (user_id);
