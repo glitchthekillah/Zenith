@@ -39,7 +39,7 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'zenithoverdrive', ...art('zenithoverdrive', 0), name: 'ZenithOverdrive', repo: 'glitchthekillah/ZenithOverdrive', color: ['#c6ff4d', '#2fbf4a', '#0d5c2c'],
+    id: 'zenithoverdrive', ...art('zenithoverdrive', 4), name: 'ZenithOverdrive', repo: 'glitchthekillah/ZenithOverdrive', color: ['#c6ff4d', '#2fbf4a', '#0d5c2c'],
     tagline: 'Gaming mode for Windows in one tap.',
     about: 'Switches your PC between Gaming and Normal mode: closes what you don\'t need, frees memory and gets out of the way.',
     category: 'Gaming',
