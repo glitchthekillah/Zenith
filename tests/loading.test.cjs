@@ -11,7 +11,7 @@ function watch(overrides={}) {
     $:()=>null,$$:()=>[],esc:x=>String(x??''),icon:()=>'',fmtRuntime:()=>'',plural:(n,x)=>`${n} ${x}`,loading:()=>'<p>Loading</p>',
     defer:(run,fallback='')=>{jobs.push(run);return `<div>${fallback}</div>`;},
     jf:{ready:()=>true,item:async()=>({Id:'movie',Name:'A movie',Type:'Movie',MediaSources:[],UserData:{}}),img:()=>'',similar:never,views:never,genres:never},
-    kv:{},rq:{provider:()=>false},player:{isOpen:()=>false},...overrides};
+    kv:{},rq:{provider:()=>false},player:{isOpen:()=>false},rateButton:()=>'',...overrides};
   vm.createContext(c);vm.runInContext(source('categories').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,''),c);vm.runInContext(source('watch').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,''),c);
   c.prePlay=async()=>'';
   vm.runInContext('globalThis.testCache={remember,known};',c);
