@@ -1484,3 +1484,18 @@ body.mus-mode main{padding-left:340px}body.mus-np-on main{padding-right:366px}
 .trk-like{opacity:0}.trk:hover .trk-like,.trk-like.on{opacity:1}.trk-like.on .i,.mb-like .on .i,.np-row .on .i{fill:var(--amber);stroke:var(--amber)}
 .trk>.icon-btn:last-child{opacity:0}.trk:hover>.icon-btn:last-child{opacity:1}
 .trk-n i{font-style:normal}
+/* Local files tab counts: a small pill that sits on the label's centre line */
+.chips .chip{display:inline-flex;align-items:center;gap:7px}
+.chips .chip small{display:inline-grid;place-items:center;min-width:22px;height:19px;padding:0 7px;border-radius:99px;background:var(--glass2);color:var(--mute);font-size:11.5px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.chips .chip.on small{background:rgba(255,255,255,.16);color:inherit}
+/* Catalogued tab: Up next rows */
+.cat-list{display:grid;gap:10px}
+.cat-row{display:flex;align-items:center;gap:14px;padding:10px 14px 10px 10px;border-radius:14px;background:var(--glass);border:1px solid var(--line)}
+.cat-row:hover{background:var(--glass2)}
+.cat-row>img,.cat-row>.ph{width:54px;height:80px;flex:none;border-radius:9px;object-fit:cover;background:var(--well)}
+.cat-row .grow,.cat-row>span:not(.cat-acts){min-width:0}
+.cat-acts{display:flex;gap:6px;margin-left:auto;flex:none}
+.cat-sc{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;background:rgba(var(--amber-rgb),.14);color:var(--amber);font-size:12px;font-weight:600}
+.cat-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+@media (max-width:700px){.cat-row{flex-wrap:wrap}.cat-acts{margin-left:68px}}
+.cat-t{flex:1;min-width:0;display:grid}.cat-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cat-t small{color:var(--mute)}
