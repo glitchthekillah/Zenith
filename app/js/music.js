@@ -150,7 +150,10 @@ route('zlist', async (id) => {
 const JUNK = /\b(2160p|1080[pi]|720p|576p|480p|4k|uhd|hdr(10)?\+?|dv|dolby ?vision|blu-?ray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|webrip|hdtv|dvdrip|hdrip|x ?26[45]|h ?26[45]|hevc|avc|xvid|divx|aac(2[ .]0|5[ .]1)?|ac3|e-?ac-?3|dts(-?hd)?|truehd|ddp?([257][ .][01])?|atmos|10 ?bit|8 ?bit|proper|repack|extended|unrated|remastered|imax|multi|dual audio|subbed|dubbed|complete)\b.*$/i;
 const clean = (t) => String(t || '').replace(/[._]+/g, ' ').replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ').replace(JUNK, '').replace(/[-–(\s]+$/, '').replace(/\s+/g, ' ').trim();
 // The last year in a name is the release year ("Blade Runner 2049 (2017)", "1917.2019.1080p")
-const yearSplit = (name) => { let best = null; for (const m of name.matchAll(/[ ._(\[-]+((?:19|20)\d{2})(?=[ ._)\]-]|$)/g)) { const t = clean(name.slice(0, m.index)); if (t) best = [null, t, m[1]]; } return best; };
+const yearSplit = (name) => {
+  // Recordings and clips carry a date or time, not a release year ("Overwatch 2 2025-12-01 20-15-33", "vlc-record-2025-11-03")
+  if (/(?:19|20)\d{2}[-._ ]?(?:0[1-9]|1[0-2])[-._ ]?(?:[0-2]\d|3[01])|\d{1,2}[-._:]\d{2}[-._:]\d{2}/.test(name) || /\b(vlc-record|replay|recording|clip|capture|screen ?rec|obs|gameplay|highlights?)\b/i.test(name)) return null;
+  let best = null; for (const m of name.matchAll(/[ ._(\[-]+((?:19|20)\d{2})(?=[ ._)\]-]|$)/g)) { const t = clean(name.slice(0, m.index)); if (t && +m[1] <= new Date().getFullYear() + 1) best = [null, t, m[1]]; } return best; };
 const segs = (p) => p.split(/[\\/]/);
 function classify(e) {
   const parts = segs(e.path), name = parts[parts.length - 1].replace(/\.[^.]+$/, ''), dirs = parts.slice(0, -1).reverse();
@@ -186,6 +189,7 @@ async function matchAll(items) {
 const meta = (kind, t, yr) => settings.localMeta[metaKey(kind, t, yr)] || null;
 function sorted() {
   const vids = (LIB?.entries || []).filter((e) => e.kind === 'video').map((e) => ({ e, c: classify(e) }));
+  for (const x of vids) if (x.c.type === 'movie' && metaKey('movie', x.c.title, x.c.year) in settings.localMeta && !meta('movie', x.c.title, x.c.year)) x.c = { type: 'video', title: x.c.title };
   const movies = vids.filter((x) => x.c.type === 'movie'), eps = vids.filter((x) => x.c.type === 'episode'), other = vids.filter((x) => x.c.type === 'video');
   const shows = new Map();
   for (const x of eps) { const k = `${x.c.show.toLowerCase()}|${x.c.year || ''}`; if (!shows.has(k)) shows.set(k, { key: k, show: x.c.show, year: x.c.year, eps: [] }); shows.get(k).eps.push(x); }
