@@ -53,7 +53,8 @@ function localPlayback(e) {
 function saveLocal(it, at) {
   const r = settings.localResume || (settings.localResume = {}), d = (it.RunTimeTicks || 0) / 1e7;
   // Near the end counts as watched: start from the top next time
-  if (!at || (d && at > d - 60)) delete r[it._local.id]; else r[it._local.id] = Math.floor(at);
+  if (d && at > d - Math.min(60, d * 0.1)) { delete r[it._local.id]; if (!it._sent) { it._sent = true; window.zenithLocalWatched?.(it._local); } }
+  else if (!at) delete r[it._local.id]; else r[it._local.id] = Math.floor(at);
   save();
 }
 const subText = (s) => (s.local ? fetch(s.url).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))) : null);

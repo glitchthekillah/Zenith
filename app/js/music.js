@@ -1,7 +1,7 @@
 // Music from Jellyfin: albums, artists, songs and playlists, played with no gap between songs.
 // Songs are fetched whole and decoded, then each one is scheduled to start on the exact sample the last one ends,
 // which is the only way a browser can play a live album or a DJ mix without a click or a pause between tracks.
-import { $, $$, esc, icon, route, settings, save, toast, modal, confirmBox, fmtTime, plural, loading, http, desktop } from './core.js';
+import { $, $$, esc, icon, route, settings, save, toast, modal, confirmBox, fmtTime, plural, loading, http, desktop, render } from './core.js';
 import * as jf from './jellyfin.js';
 import { needServer } from './watch.js';
 import { account } from './account.js';
@@ -48,14 +48,13 @@ function trackRows(list, { album = false, playlist = '' } = {}) {
     <button class="icon-btn small" data-trk-menu="${t.Id}"${playlist ? ` data-entry="${esc(t.PlaylistItemId || '')}" data-pl="${playlist}"` : ''} aria-label="More">${icon('list')}</button></div>`).join('')}</div>`;
 }
 const head = (kicker, title, sub = '') => `<div class="page-head"><div><span class="kicker">${kicker}</span><h1>${esc(title)}</h1>${sub}</div></div>`;
-const chips = (on) => `<div class="chips">${[...(jf.ready() ? [['', 'Home'], ['albums', 'Albums'], ['artists', 'Artists'], ['songs', 'Songs']] : []), ['playlists', 'Playlists'], ...(desktop?.libraryGet ? [['files', 'On this computer']] : [])].map(([k, l]) => `<a class="chip ${k === on ? 'on' : ''}" href="#/music${k ? '/' + k : ''}" style="text-decoration:none">${l}</a>`).join('')}</div>`;
+const chips = (on) => `<div class="chips">${[...(jf.ready() ? [['', 'Home'], ['albums', 'Albums'], ['artists', 'Artists'], ['songs', 'Songs']] : []), ['playlists', 'Playlists']].map(([k, l]) => `<a class="chip ${k === on ? 'on' : ''}" href="#/music${k ? '/' + k : ''}" style="text-decoration:none">${l}</a>`).join('')}</div>`;
 const shelf = (title, html, link) => html ? `<section class="row"><div class="row-head"><h3>${title}</h3>${link ? `<a href="${link}">See all</a>` : ''}</div><div class="mus-shelf">${html}</div></section>` : '';
 
 // ── Pages ──────────────────────────────────────────────────────────────
 route('music', async (tab = '') => {
   tab = String(tab).split('?')[0];
-  if (tab === 'files') return filesPage();
-  if (!jf.ready() && desktop?.libraryGet && tab !== 'playlists') return filesPage();
+  if (tab === 'files') { location.hash = '#/local/music'; return ''; }
   if (!jf.ready() && tab !== 'playlists') return needServer('Jellyfin');
   if (!tab) {
     const [recent, added, lists, played] = await Promise.all([
@@ -144,16 +143,104 @@ route('zlist', async (id) => {
 });
 
 // ── On this computer ───────────────────────────────────────────────────
-async function filesPage() {
-  if (!desktop?.libraryGet) return `${head('Music', 'On this computer')}${chips('files')}<div class="empty"><h2>Only in the desktop app</h2><p>Your own music and video files play in the Windows, Mac and Linux apps.</p></div>`;
-  const lib = await library(true);
-  const al = localAlbums().sort((a, b) => (a.artist || '').localeCompare(b.artist || '') || a.name.localeCompare(b.name)), vids = (lib?.entries || []).filter((e) => e.kind === 'video');
-  const songs = (lib?.entries || []).filter((e) => e.kind === 'audio');
-  return `${head('Music', 'On this computer', `<div class="acts" style="margin-top:12px"><button class="btn gold" data-lib-add>${icon('plus')} Add a folder</button>${lib?.folders.length ? `<button class="btn" data-lib-scan>${icon('refresh')} Rescan</button>${songs.length ? `<button class="btn" data-play-local-all>${icon('shuffle')} Shuffle all</button>` : ''}` : ''}</div>`)}${chips('files')}
-    ${lib?.folders.length ? `<div class="lib-folders">${lib.folders.map((f) => `<span class="chip">${icon('book')} ${esc(f)} <button class="icon-btn small" data-lib-rm="${esc(f)}" aria-label="Remove folder">${icon('x')}</button></span>`).join('')}</div><p class="hint">${plural(songs.length, 'song')} and ${plural(vids.length, 'video')}${lib.scanned ? `, checked ${new Date(lib.scanned * 1000).toLocaleString()}` : ''}. Zenith only reads these folders, it never changes your files.</p>` : '<div class="empty"><h2>Add your music and videos</h2><p>Pick the folders where you keep them. Zenith reads the song tags and cover art, and plays them with the same gapless player.</p></div>'}
-    ${al.length ? `<section class="row"><div class="row-head"><h3>Albums</h3></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div></section>` : ''}
-    ${vids.length ? `<section class="row"><div class="row-head"><h3>Videos</h3></div><div class="vid-list">${vids.map((v) => { const at = (settings.localResume || {})[v.id]; return `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(v.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div></section>` : ''}`;
+// ── Local files: movies, TV shows, music and other videos from folders on this computer ──
+// Names are read like media servers read them ("Dune Part Two (2024).mkv", "Severance S02E05.mkv", "Show/Season 2/05.mkv").
+// Movies and shows are matched to TMDB through Zenith Catalogued (posters, titles), and when you're signed in
+// to your Zenith account, finishing a movie or an episode marks it watched there.
+const JUNK = /\b(2160p|1080[pi]|720p|576p|480p|4k|uhd|hdr(10)?\+?|dv|dolby ?vision|blu-?ray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|webrip|hdtv|dvdrip|hdrip|x ?26[45]|h ?26[45]|hevc|avc|xvid|divx|aac(2[ .]0|5[ .]1)?|ac3|e-?ac-?3|dts(-?hd)?|truehd|ddp?([257][ .][01])?|atmos|10 ?bit|8 ?bit|proper|repack|extended|unrated|remastered|imax|multi|dual audio|subbed|dubbed|complete)\b.*$/i;
+const clean = (t) => String(t || '').replace(/[._]+/g, ' ').replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ').replace(JUNK, '').replace(/[-–(\s]+$/, '').replace(/\s+/g, ' ').trim();
+// The last year in a name is the release year ("Blade Runner 2049 (2017)", "1917.2019.1080p")
+const yearSplit = (name) => { let best = null; for (const m of name.matchAll(/[ ._(\[-]+((?:19|20)\d{2})(?=[ ._)\]-]|$)/g)) { const t = clean(name.slice(0, m.index)); if (t) best = [null, t, m[1]]; } return best; };
+const segs = (p) => p.split(/[\\/]/);
+function classify(e) {
+  const parts = segs(e.path), name = parts[parts.length - 1].replace(/\.[^.]+$/, ''), dirs = parts.slice(0, -1).reverse();
+  const showOf = (t) => { const y = clean(t).match(/^(.*?)\s*\(?((?:19|20)\d{2})\)?$/); return y && y[1] ? { show: y[1].trim(), year: +y[2] } : { show: clean(t), year: 0 }; };
+  let m = name.match(/^(.*?)[ ._-]*[sS](\d{1,2})[ ._-]*[eE](\d{1,3})/) || name.match(/^(.*?)[ ._-]+(\d{1,2})x(\d{2,3})(?:\D|$)/);
+  if (m) {
+    let { show, year } = showOf(m[1]);
+    if (!show) { const sd = dirs.findIndex((d) => /^(season|series|staffel|saison)[ ._-]*\d+$|^s\d{1,2}$/i.test(d)); ({ show, year } = showOf(dirs[sd >= 0 ? sd + 1 : 0] || '')); }
+    if (show) return { type: 'episode', show, year, season: +m[2], ep: +m[3] };
+  }
+  const sd = dirs.findIndex((d) => /^(season|series|staffel|saison)[ ._-]*\d+$|^s\d{1,2}$/i.test(d));
+  if (sd >= 0 && dirs[sd + 1]) { const ep = name.match(/(?:^|[^\d])(?:e|ep|episode)?[ ._-]*(\d{1,3})(?=[^\d]|$)/i); if (ep) { const { show, year } = showOf(dirs[sd + 1]); return { type: 'episode', show, year, season: +dirs[sd].match(/\d+/)[0], ep: +ep[1] }; } }
+  const y = yearSplit(name); if (y) return { type: 'movie', title: y[1], year: +y[2] };
+  const fy = yearSplit(dirs[0] || ''); if (fy) return { type: 'movie', title: fy[1], year: +fy[2] };
+  return { type: 'video', title: clean(name) || name };
 }
+settings.localMeta = settings.localMeta || {}; settings.localWatched = settings.localWatched || {};
+const metaKey = (kind, t, yr) => `${kind}|${t.toLowerCase()}|${yr || ''}`;
+// Posters and titles from TMDB (through Catalogued, which needs your Zenith account); remembered on this device
+let matching = null;
+async function matchAll(items) {
+  if (!account.signedIn) return 0;
+  const want = [...new Map(items.map((x) => [metaKey(x.kind, x.t, x.yr), x])).values()].filter((x) => !(metaKey(x.kind, x.t, x.yr) in settings.localMeta)).slice(0, 120);
+  if (!want.length) return 0;
+  for (let i = 0; i < want.length; i += 40) {
+    const part = want.slice(i, i + 40);
+    const r = await http(CAT + '/match', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { items: part.map((x) => ({ t: x.t, yr: x.yr || undefined, kind: x.kind })) } }).catch(() => null);
+    if (!Array.isArray(r)) break;
+    part.forEach((x, j) => { settings.localMeta[metaKey(x.kind, x.t, x.yr)] = r[j] || null; });
+  }
+  save(); return want.length;
+}
+const meta = (kind, t, yr) => settings.localMeta[metaKey(kind, t, yr)] || null;
+function sorted() {
+  const vids = (LIB?.entries || []).filter((e) => e.kind === 'video').map((e) => ({ e, c: classify(e) }));
+  const movies = vids.filter((x) => x.c.type === 'movie'), eps = vids.filter((x) => x.c.type === 'episode'), other = vids.filter((x) => x.c.type === 'video');
+  const shows = new Map();
+  for (const x of eps) { const k = `${x.c.show.toLowerCase()}|${x.c.year || ''}`; if (!shows.has(k)) shows.set(k, { key: k, show: x.c.show, year: x.c.year, eps: [] }); shows.get(k).eps.push(x); }
+  for (const sh of shows.values()) sh.eps.sort((a, b) => a.c.season - b.c.season || a.c.ep - b.c.ep);
+  return { movies: movies.sort((a, b) => a.c.title.localeCompare(b.c.title)), shows: [...shows.values()].sort((a, b) => a.show.localeCompare(b.show)), other };
+}
+const watchedMark = (e) => settings.localWatched[e.id] ? '<span class="lf-seen">' + icon('check') + '</span>' : (settings.localResume || {})[e.id] && e.duration ? `<span class="bar"><i style="width:${Math.min(100, ((settings.localResume[e.id] / e.duration) * 100)).toFixed(0)}%"></i></span>` : '';
+const posterCard = (title, sub, img, attrs, extra = '') => `<a class="card" ${attrs}><div class="art">${img ? `<img loading="lazy" src="${esc(img)}" alt="">` : `<span class="ph">${esc(title)}</span>`}${extra}</div><div class="meta"><b>${esc(title)}</b><small>${esc(sub || '')}</small></div></a>`;
+const LTABS = [['movies', 'Movies'], ['shows', 'TV shows'], ['music', 'Music'], ['videos', 'Videos'], ['folders', 'Folders']];
+route('local', async (tab = '') => {
+  tab = String(tab).split('?')[0];
+  if (!desktop?.libraryGet) return `<div class="empty"><h2>Local files are in the desktop app</h2><p>Your own movies, shows, music and videos play in the Windows, Mac and Linux apps.</p></div>`;
+  const lib = await library(true), all = sorted(), songs = (lib?.entries || []).filter((e) => e.kind === 'audio');
+  const counts = { movies: all.movies.length, shows: all.shows.length, music: songs.length, videos: all.other.length, folders: lib?.folders.length || 0 };
+  if (!tab) tab = lib?.folders.length ? (['movies', 'shows', 'music', 'videos'].find((k) => counts[k]) || 'folders') : 'folders';
+  matchAll([...all.movies.map((x) => ({ kind: 'movie', t: x.c.title, yr: x.c.year })), ...all.shows.map((s) => ({ kind: 'tv', t: s.show, yr: s.year }))]).then((n) => { if (n && /^#\/local\/?(movies|shows)?\b/.test(location.hash)) render(); }).catch(() => {});
+  const tabs = `<div class="chips">${LTABS.map(([k, l]) => `<a class="chip ${k === tab ? 'on' : ''}" href="#/local/${k}" style="text-decoration:none">${l}${counts[k] && k !== 'folders' ? ` <small>${counts[k]}</small>` : ''}</a>`).join('')}</div>`;
+  const top = `<div class="page-head"><div><span class="kicker">On this computer</span><h1>Local files</h1></div><div class="acts"><button class="btn gold" data-lib-add>${icon('plus')} Add a folder</button>${lib?.folders.length ? `<button class="btn" data-lib-scan>${icon('refresh')} Rescan</button>` : ''}</div></div>${tabs}`;
+  const empty = (what) => `<div class="empty"><h2>No ${what} found</h2><p>Add the folder you keep them in, or rescan if you just added files.</p></div>`;
+  let body = '';
+  if (tab === 'movies') body = all.movies.length ? `<div class="grid">${all.movies.map((x) => { const m = meta('movie', x.c.title, x.c.year); return posterCard(m?.t || x.c.title, m?.yr || x.c.year || '', m?.cover, `href="#/local/movies" data-lvid="${x.e.id}"`, watchedMark(x.e)); }).join('')}</div>` : empty('movies');
+  else if (tab === 'shows') body = all.shows.length ? `<div class="grid">${all.shows.map((sh) => { const m = meta('tv', sh.show, sh.year), seen = sh.eps.filter((x) => settings.localWatched[x.e.id]).length; return posterCard(m?.t || sh.show, `${plural(sh.eps.length, 'episode')}${seen ? ` · ${seen} watched` : ''}`, m?.cover, `href="#/lshow/${encodeURIComponent(sh.key)}"`, seen === sh.eps.length ? '<span class="lf-seen">' + icon('check') + '</span>' : ''); }).join('')}</div>` : empty('TV shows');
+  else if (tab === 'music') { const al = localAlbums().sort((a, b) => (a.artist || '').localeCompare(b.artist || '') || a.name.localeCompare(b.name)); body = al.length ? `<div class="acts" style="margin-bottom:12px"><button class="btn gold" data-play-local-all>${icon('shuffle')} Shuffle all ${plural(songs.length, 'song')}</button></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div>` : empty('music'); }
+  else if (tab === 'videos') body = all.other.length ? `<div class="vid-list">${all.other.map((x) => { const v = x.e, at = (settings.localResume || {})[v.id]; return `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(x.c.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', settings.localWatched[v.id] ? 'watched' : at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div>` : empty('other videos');
+  else body = `${lib?.folders.length ? `<div class="lib-folders">${lib.folders.map((f) => `<span class="chip">${icon('book')} ${esc(f)} <button class="icon-btn small" data-lib-rm="${esc(f)}" aria-label="Remove folder">${icon('x')}</button></span>`).join('')}</div><p class="hint">${plural(counts.movies, 'movie')}, ${plural(counts.shows, 'show')}, ${plural(songs.length, 'song')} and ${plural(counts.videos, 'other video')}${lib.scanned ? `. Checked ${new Date(lib.scanned * 1000).toLocaleString()}` : ''}.</p>` : ''}
+    <div class="empty" style="text-align:left;max-width:640px"><h2>${lib?.folders.length ? 'How Zenith reads your files' : 'Add your movies, shows and music'}</h2><p>Pick the folders where you keep them. Zenith only reads them, it never changes, moves or uploads anything.</p>
+    <p class="hint">Movies are found by name and year, like <b>Dune Part Two (2024).mkv</b>. Episodes by <b>S02E05</b> in the name, or a <b>Season 2</b> folder inside the show's folder. Songs by their tags. Subtitle files with the same name as a video (<b>Film.srt</b>, <b>Film.en.srt</b>) show up as subtitles.</p>
+    ${account.signedIn ? '<p class="hint">Movies and shows get posters from TMDB, and finishing one marks it watched on Zenith Catalogued.</p>' : '<p class="hint">Sign in to your Zenith account to get posters, and to have what you finish marked watched on Zenith Catalogued.</p>'}</div>`;
+  return top + body;
+});
+route('lshow', async (key) => {
+  await library(); key = decodeURIComponent(String(key).split('?')[0]);
+  const sh = sorted().shows.find((x) => x.key === key); if (!sh) return '<div class="empty"><h2>That show is gone</h2><p>Rescan your folders.</p></div>';
+  const m = meta('tv', sh.show, sh.year), seasons = [...new Set(sh.eps.map((x) => x.c.season))];
+  const next = sh.eps.find((x) => !settings.localWatched[x.e.id]) || sh.eps[0];
+  return `<div class="mus-hero">${m?.cover ? `<img class="mus-cover poster" src="${esc(m.cover)}" alt="">` : `<div class="mus-cover poster ph">${icon('tv')}</div>`}<div><span class="kicker">TV show · on this computer</span><h1>${esc(m?.t || sh.show)}</h1><p>${[m?.yr || sh.year, plural(seasons.length, 'season'), plural(sh.eps.length, 'episode')].filter(Boolean).join(' · ')}</p>
+    <div class="acts"><button class="btn gold" data-lvid="${next.e.id}">${icon('play')} ${next === sh.eps[0] && !settings.localWatched[next.e.id] ? 'Play' : `Play S${next.c.season} E${next.c.ep}`}</button></div></div></div>
+    ${seasons.map((sn) => `<h3 class="disc">Season ${sn}</h3><div class="trk-list">${sh.eps.filter((x) => x.c.season === sn).map((x) => `<div class="trk${settings.localWatched[x.e.id] ? ' seen' : ''}" data-lvid="${x.e.id}" tabindex="0"><span class="trk-n">${settings.localWatched[x.e.id] ? icon('check') : x.c.ep}</span><span class="trk-t"><b>Episode ${x.c.ep}</b><small>${esc(segs(x.e.path).pop())}</small></span><span class="trk-d">${x.e.duration ? fmtTime(x.e.duration) : ''}</span><span></span></div>`).join('')}</div>`).join('')}`;
+});
+// Finished (the player calls this near the end): remember it, and mark it on Catalogued
+window.zenithLocalWatched = async (e) => {
+  settings.localWatched[e.id] = Date.now(); save();
+  if (!account.signedIn) return;
+  const c = classify(e), H = { Authorization: 'Bearer ' + account.token };
+  try {
+    if (c.type === 'movie') { const m = meta('movie', c.title, c.year); if (m?.key) await http(`${CAT}/entry/${encodeURIComponent(m.key)}`, { method: 'PUT', headers: H, body: { status: 'Completed', progress: 1 } }); }
+    else if (c.type === 'episode') {
+      const m = meta('tv', c.show, c.year); if (!m?.key) return;
+      const d = await http(`${CAT}/media/${encodeURIComponent(m.key)}`, { headers: H });
+      const ss = (d.media?.seasons || []).filter((x) => x.n > 0), before = ss.filter((x) => x.n < c.season).reduce((a, x) => a + x.eps, 0), abs = before + c.ep;
+      const cur = d.mine?.entry?.progress || 0, total = d.media?.total || 0;
+      if (abs > cur) await http(`${CAT}/entry/${encodeURIComponent(m.key)}`, { method: 'PUT', headers: H, body: { status: total && abs >= total ? 'Completed' : 'Watching', progress: abs } });
+    }
+  } catch {}
+};
 route('lalbum', async (key) => {
   await library(); key = decodeURIComponent(key);
   const list = keep((LIB?.entries || []).filter((e) => e.kind === 'audio' && albumKey(e) === key).map(asTrack));
@@ -164,20 +251,23 @@ route('lalbum', async (key) => {
 });
 // Videos play in Zenith's full video player: resume, subtitles (files beside the video), speed, skip, picture in picture, mini player.
 // The videos after it in the same folder are queued, so a folder of episodes plays like a show.
-const asVideo = (e) => ({ Id: 'local:' + e.id, Name: e.title, Type: 'Movie', RunTimeTicks: Math.round((e.duration || 0) * 1e7), _local: e });
+const asVideo = (e) => { const c = classify(e), m = c.type === 'movie' ? meta('movie', c.title, c.year) : c.type === 'episode' ? meta('tv', c.show, c.year) : null;
+  return c.type === 'episode' ? { Id: 'local:' + e.id, Name: `Episode ${c.ep}`, Type: 'Movie', ProductionYear: `${m?.t || c.show} · S${c.season} E${c.ep}`, RunTimeTicks: Math.round((e.duration || 0) * 1e7), _local: e }
+    : { Id: 'local:' + e.id, Name: m?.t || c.title, Type: 'Movie', ProductionYear: m?.yr || c.year || undefined, RunTimeTicks: Math.round((e.duration || 0) * 1e7), _local: e }; };
 async function playVideo(id) {
   const e = LIB?.entries.find((x) => x.id === id); if (!e) return;
-  const same = LIB.entries.filter((x) => x.kind === 'video' && x.path.replace(/[\\/][^\\/]*$/, '') === e.path.replace(/[\\/][^\\/]*$/, '')).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  const c = classify(e), sh = c.type === 'episode' ? sorted().shows.find((x) => x.eps.some((y) => y.e.id === id)) : null;
+  const same = sh ? sh.eps.map((x) => x.e) : LIB.entries.filter((x) => x.kind === 'video' && x.path.replace(/[\\/][^\\/]*$/, '') === e.path.replace(/[\\/][^\\/]*$/, '')).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
   const after = same.slice(same.findIndex((x) => x.id === id) + 1).map(asVideo);
   try { await (await import('./player.js')).play(asVideo(e), { queue: after }); }
   catch (x) { toast(`Couldn't play this video here: ${x.message}`, 'err'); }
 }
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-lib-add]')) { const b = e.target.closest('[data-lib-add]'); b.disabled = true; b.textContent = 'Scanning…'; try { const r = await desktop.libraryAdd(); if (r) { LIB = r; toast(`Found ${plural(r.entries.length, 'file')}`, 'ok'); } } catch (x) { toast(String(x?.message || x), 'err'); } location.hash = '#/music/files?' + Date.now(); return; }
-  if (e.target.closest('[data-lib-scan]')) { const b = e.target.closest('[data-lib-scan]'); b.disabled = true; b.textContent = 'Scanning…'; try { LIB = await desktop.libraryScan(); toast('Up to date', 'ok'); } catch (x) { toast(String(x?.message || x), 'err'); } location.hash = '#/music/files?' + Date.now(); return; }
-  const rm = e.target.closest('[data-lib-rm]'); if (rm) { LIB = await desktop.libraryRemove(rm.dataset.libRm); location.hash = '#/music/files?' + Date.now(); return; }
+  if (e.target.closest('[data-lib-add]')) { const b = e.target.closest('[data-lib-add]'); b.disabled = true; b.textContent = 'Scanning…'; try { const r = await desktop.libraryAdd(); if (r) { LIB = r; toast(`Found ${plural(r.entries.length, 'file')}`, 'ok'); } } catch (x) { toast(String(x?.message || x), 'err'); } location.hash = '#/local/' + (location.hash.match(/^#\/local\/(\w+)/)?.[1] || 'folders') + '?' + Date.now(); return; }
+  if (e.target.closest('[data-lib-scan]')) { const b = e.target.closest('[data-lib-scan]'); b.disabled = true; b.textContent = 'Scanning…'; try { LIB = await desktop.libraryScan(); toast('Up to date', 'ok'); } catch (x) { toast(String(x?.message || x), 'err'); } location.hash = '#/local/' + (location.hash.match(/^#\/local\/(\w+)/)?.[1] || 'folders') + '?' + Date.now(); return; }
+  const rm = e.target.closest('[data-lib-rm]'); if (rm) { LIB = await desktop.libraryRemove(rm.dataset.libRm); location.hash = '#/local/' + (location.hash.match(/^#\/local\/(\w+)/)?.[1] || 'folders') + '?' + Date.now(); return; }
   if (e.target.closest('[data-play-local-all]')) { setQueue(keep(LIB.entries.filter((x) => x.kind === 'audio').map(asTrack)), 0, true); return; }
-  const lv = e.target.closest('[data-lvid]'); if (lv) { playVideo(lv.dataset.lvid); return; }
+  const lv = e.target.closest('[data-lvid]'); if (lv) { e.preventDefault(); playVideo(lv.dataset.lvid); return; }
   const zd = e.target.closest('[data-zl-delete]'); if (zd && await confirmBox('Delete this playlist? The songs stay where they are.', 'Delete')) { settings.music.lists = settings.music.lists.filter((x) => x.id !== zd.dataset.zlDelete); save(); location.hash = '#/music/playlists'; }
 });
 
