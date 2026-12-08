@@ -16,7 +16,10 @@ const KINDS = [['Anime', 'Anime'], ['TV', 'TV'], ['Movie', 'Movies'], ['Game', '
 const STATUS = { Watching: 'Watching', Rewatching: 'Rewatching', Finished: 'Finished', Completed: 'Completed', Paused: 'Paused', Dropped: 'Dropped', Planning: 'Plan to watch', Owned: 'Owned' };
 const word = (st, ty) => (st === 'Completed' && ['Movie', 'TV'].includes(ty) ? 'Finished' : ty === 'Game' && st === 'Watching' ? 'Playing' : ['Manga', 'Book'].includes(ty) && st === 'Watching' ? 'Reading' : ty === 'Album' && st === 'Watching' ? 'Listening' : STATUS[st] || st);
 const sc = (v) => (v == null ? '' : `<span class="cat-sc">${(+v).toFixed(1)}</span>`);
-const cover = (x, href, extra = '') => `<a class="card" ${href}><div class="art">${x.cover ? `<img loading="lazy" src="${esc(x.cover)}" alt="">` : `<span class="ph">${esc(x.t || '')}</span>`}${extra}</div><div class="meta"><b>${esc(x.t || '')}</b><small>${esc([x.yr, x.ty].filter(Boolean).join(' · '))}</small></div></a>`;
+// Mature images (Steam's content flags, AniList's adult flag) are blurred with an eye to reveal; Settings > General turns it off
+const blurMature = (x) => x?.mature && settings.app.matureBlur !== false;
+const VEIL = '<button class="cz-veil" data-cz-reveal title="Mature image. Click to show"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Mature</span></button>';
+const cover = (x, href, extra = '') => `<a class="card" ${href}><div class="art${blurMature(x) ? ' cz-mature' : ''}">${x.cover ? `<img loading="lazy" src="${esc(x.cover)}" alt="">` : `<span class="ph">${esc(x.t || '')}</span>`}${blurMature(x) ? VEIL : ''}${extra}</div><div class="meta"><b>${esc(x.t || '')}</b><small>${esc([x.yr, x.ty].filter(Boolean).join(' · '))}</small></div></a>`;
 const signIn = () => `<div class="empty"><h2>Sign in to your Zenith account</h2><p>Zenith Catalogued uses the same account: your lists, ratings and listening, right here.</p><button class="btn gold" data-acc-open="in">Sign in</button></div>`;
 
 const abs = (u) => (!u ? '' : u.startsWith('/') ? SITE + u : u);
@@ -49,9 +52,9 @@ route('catalogued', async (tab = '', kind = '', st = '') => {
     const it = (x) => items.find((i) => i.key === x.key) || {};
     const acts = (x) => `${jf.ready() && x.key.startsWith('tmdb-tv') ? `<button class="btn gold" data-cat-play="${esc(x.key)}" data-t="${esc(x.t)}">${icon('play')} Play</button>` : ''}<button class="btn" data-cat-plus="${esc(x.key)}">${icon('check')} Watched it</button><button class="btn" data-cat-rate>${icon('star')} Rate</button>`;
     const prog = (x) => { const i = it(x); return i.total ? `${bar((i.progress || 0) / i.total)}<small>${i.progress || 0} of ${i.total} episodes${x.left > 1 ? ` · ${x.left} to go` : ''}</small>` : `<small>${x.left > 1 ? `${x.left} episodes to go` : 'Last one out'}</small>`; };
-    const feat = `<article class="cz-feat" data-cat-key="${esc(first.key)}" data-cat-t="${esc(first.t)}" data-cat-ty="${esc(first.ty)}">${first.cover ? `<div class="cz-fbg" style="background-image:url('${esc(first.cover)}')"></div><img src="${esc(first.cover)}" alt="">` : ''}
+    const feat = `<article class="cz-feat${blurMature(first) ? ' cz-mature' : ''}" data-cat-key="${esc(first.key)}" data-cat-t="${esc(first.t)}" data-cat-ty="${esc(first.ty)}">${blurMature(first) ? VEIL : ''}${first.cover ? `<div class="cz-fbg" style="background-image:url('${esc(first.cover)}')"></div><img src="${esc(first.cover)}" alt="">` : ''}
       <div class="cz-ftext"><small class="cz-eyebrow">Pick up where you left off</small><h2>${esc(first.t)}</h2><p class="cz-next">Next: <b>${esc(first.next)}</b></p>${prog(first)}<div class="cz-acts">${acts(first)}</div></div></article>`;
-    const cards = rest.map((x) => `<article class="cz-tile" data-cat-key="${esc(x.key)}" data-cat-t="${esc(x.t)}" data-cat-ty="${esc(x.ty)}">${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : '<span class="ph"></span>'}
+    const cards = rest.map((x) => `<article class="cz-tile${blurMature(x) ? ' cz-mature' : ''}" data-cat-key="${esc(x.key)}" data-cat-t="${esc(x.t)}" data-cat-ty="${esc(x.ty)}">${blurMature(x) ? VEIL : ''}${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : '<span class="ph"></span>'}
       <div><b>${esc(x.t)}</b><span class="cz-next">${esc(x.next)}</span>${prog(x)}<div class="cz-acts">${acts(x).replaceAll('class="btn', 'class="btn small')}</div></div></article>`).join('');
     return hero + feat + (cards ? `<h3 class="cz-h">Also watching <small>${rest.length}</small></h3><div class="cz-tiles">${cards}</div>` : '');
   }
@@ -66,7 +69,7 @@ route('catalogued', async (tab = '', kind = '', st = '') => {
     const rail = `<aside class="cz-rail">${have.map(([k, l]) => `<a class="${k === kind ? 'on' : ''}" href="#/catalogued/lists/${k}"><span>${l}</span><small>${items.filter((i) => i.ty === k).length}</small></a>`).join('')}</aside>`;
     const pills = `<div class="cz-pills">${sts.map((s) => `<a class="${s === st ? 'on' : ''}" href="#/catalogued/lists/${kind}/${s}">${word(s, kind)} <small>${its.filter((i) => i.status === s).length}</small></a>`).join('')}</div>`;
     const card = (i) => `<a class="cz-poster" href="#/catalogued/lists/${kind}/${st}" data-cat-key="${esc(i.key)}" data-cat-t="${esc(i.t)}" data-cat-ty="${esc(i.ty)}" data-cat-rate title="${esc(i.t)}">
-      <span class="cz-art">${i.cover ? `<img loading="lazy" src="${esc(i.cover)}" alt="">` : `<span class="ph">${esc(i.t || '')}</span>`}${i.score != null ? `<em class="cz-score">${(+i.score).toFixed(1)}</em>` : ''}${i.fav ? `<em class="cz-fav">${icon('heart')}</em>` : ''}<span class="cz-hover">${icon('star')} Rate</span>${i.total && i.progress && i.progress < i.total ? bar(i.progress / i.total) : ''}</span>
+      <span class="cz-art${blurMature(i) ? ' cz-mature' : ''}">${i.cover ? `<img loading="lazy" src="${esc(i.cover)}" alt="">` : `<span class="ph">${esc(i.t || '')}</span>`}${blurMature(i) ? VEIL : ''}${i.score != null ? `<em class="cz-score">${(+i.score).toFixed(1)}</em>` : ''}${i.fav ? `<em class="cz-fav">${icon('heart')}</em>` : ''}<span class="cz-hover">${icon('star')} Rate</span>${i.total && i.progress && i.progress < i.total ? bar(i.progress / i.total) : ''}</span>
       <b>${esc(i.t || '')}</b><small>${esc([i.yr, i.total && i.progress < i.total ? `${i.progress || 0}/${i.total}` : ''].filter(Boolean).join(' · '))}</small></a>`;
     // Search, sort and genre, all instant (no reload)
     const genres = [...new Set(its.filter((i) => i.status === st).flatMap((i) => i.genres || []))].sort();
@@ -163,7 +166,7 @@ export async function rateDialog(key, title, ty, unitLabel = '') {
   const seasons = !unit && mk.startsWith('tmdb-tv') ? (m.seasons || []).filter((x) => x.n > 0) : [];
   const sc0 = r ? +r.score : 0, bg = m.banner || m.cover || '';
   const dlg = modal(`<form class="czed">
-    <div class="czed-head">${bg ? `<div class="czed-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}${m.cover ? `<img class="czed-cv" src="${esc(m.cover)}" alt="">` : ''}
+    <div class="czed-head${blurMature(m) ? ' cz-mature' : ''}">${blurMature(m) ? VEIL : ''}${bg ? `<div class="czed-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}${m.cover ? `<img class="czed-cv" src="${esc(m.cover)}" alt="">` : ''}
       <div class="czed-t"><small>${esc([m.yr, T].filter(Boolean).join(' · '))}</small><h2>${esc(unitLabel || m.t || title)}</h2></div>
       <button type="button" class="czed-fav${e.fav ? ' on' : ''}" aria-label="Favourite" title="Favourite">${icon('heart')}</button></div>
     <div class="czed-body">
@@ -233,3 +236,5 @@ document.addEventListener('click', async (e) => {
   const play = e.target.closest('[data-cat-play]');
   if (play) { const tmdb = play.dataset.catPlay.split(':')[1]; const s = await jf.findTmdb('tv', tmdb, play.dataset.t).catch(() => null); if (s) location.hash = `#/item/${s.Id}`; else toast("That show isn't on your Jellyfin server", 'err'); }
 });
+
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-cz-reveal]'); if (!b) return; e.preventDefault(); e.stopPropagation(); b.closest('.cz-mature')?.classList.add('cz-shown'); }, true);

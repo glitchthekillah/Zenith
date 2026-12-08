@@ -411,6 +411,7 @@ route('settings', async (sub) => {
       ${sw('app.covers', 'Covers for each volume and episode', 'Shows every volume cover and an episode preview you can hover to play through. Off is a plain list.')}
 <label class="set-row"><div><b>Open on</b></div><select data-set="app.startPage">${[['home', 'Home'], ['movies', 'Movies'], ['shows', 'Shows'], ['read', 'Read'], ['request', 'Request']].map(([v, l]) => `<option value="${v}" ${a.startPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
 ${sw('app.notify', 'Tell me when my requests are ready')}
+      ${sw('app.matureBlur', 'Blur mature images in Catalogued', 'Games and anime their stores mark as mature (gore, nudity, adults only) show blurred, with an eye to reveal each one.')}
       ${desktop ? sw('app.discord', 'Show what I watch on my Discord profile', 'Needs the Discord app open on this computer.') : ''}
 <label class="set-row"><div><b>Crash reports</b><small>When something breaks, Zenith can send an anonymous report so it gets fixed: the error, the app version and your system specs. Never your account, name or files.</small></div><select data-set="app.reports">${[['ask', 'Ask me each time'], ['always', 'Always send'], ['never', 'Never send']].map(([v, l]) => `<option value="${v}"${(settings.app.reports || 'ask') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`))}
     ${pane('about', 'About', 'Version, shortcuts and starting over.', `
