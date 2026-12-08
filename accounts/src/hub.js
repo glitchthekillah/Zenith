@@ -48,7 +48,7 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'catalogued', ...art('catalogued', 3), name: 'Zenith Catalogued', color: ['#ffe08a', '#f5b82e', '#a0661a'],
+    id: 'catalogued', ...art('catalogued', 2), name: 'Zenith Catalogued', color: ['#ffe08a', '#f5b82e', '#a0661a'],
     tagline: 'Rate and track everything you watch, play, read and listen to.',
     about: 'One place for anime, shows, movies, games, manga, books and music, with its own play tracker (the Zenith Tracker) for Spotify, YouTube Music and more.',
     category: 'Media', web: 'https://catalogued.glitchthekillah.com',
