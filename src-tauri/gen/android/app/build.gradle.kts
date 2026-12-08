@@ -86,6 +86,15 @@ rust {
     rootDirRel = "../../../"
 }
 
+
+// Fire TV (Fire OS 6) and other Android 7 devices: Tauri pulls Jackson 2.15, which needs Android 8 and crashes on
+// launch with "Failed resolution of: Ljava/lang/BootstrapMethodError". 2.13.5 is the last Jackson that runs on Android 7.
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group.startsWith("com.fasterxml.jackson")) { useVersion("2.13.5"); because("Android 7 / Fire OS 6 support") }
+    }
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
