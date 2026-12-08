@@ -4,9 +4,13 @@
 // Platforms Hub knows: windows, mac, linux, android, androidtv.
 // Each download: { platform, kind (exe, portable, msi, dmg, deb, rpm, appimage, tar, apk), match: regex on the release asset name }
 // A product with `web` instead of downloads opens a website on every platform.
+// Logos and screenshots are served from Catalogued's public site: /hub/<id>/icon.png and shot1.jpg, shot2.jpg, ...
+const IMG = 'https://catalogued.glitchthekillah.com/hub/';
+const art = (id, shots) => ({ icon: `${IMG}${id}/icon.png`, shots: Array.from({ length: shots }, (_, i) => `${IMG}${id}/shot${i + 1}.jpg`) });
+
 export const PRODUCTS = [
   {
-    id: 'zenith', name: 'Zenith', repo: 'glitchthekillah/Zenith', color: ['#f6a33c', '#e0577b', '#6c3fd1'],
+    id: 'zenith', ...art('zenith', 7), name: 'Zenith', repo: 'glitchthekillah/Zenith', color: ['#f6a33c', '#e0577b', '#6c3fd1'],
     tagline: 'Movies, shows, music, books and manga in one app.',
     about: 'A free app for your Jellyfin, Kavita and Seerr server: watch movies and shows, listen to music, read books and manga, and request new titles.',
     category: 'Media', featured: true,
@@ -21,7 +25,7 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'zenithclipper', name: 'ZenithClipper', repo: 'glitchthekillah/ZenithClipper', color: ['#5be3c7', '#1f9bd1', '#173a8c'],
+    id: 'zenithclipper', ...art('zenithclipper', 3), name: 'ZenithClipper', repo: 'glitchthekillah/ZenithClipper', color: ['#5be3c7', '#1f9bd1', '#173a8c'],
     tagline: 'Save the last moments of your game with one key.',
     about: 'A lightweight clipping app: it keeps a rolling buffer and saves a clip when you press the hotkey.',
     category: 'Gaming',
@@ -35,7 +39,7 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'zenithoverdrive', name: 'ZenithOverdrive', repo: 'glitchthekillah/ZenithOverdrive', color: ['#c6ff4d', '#2fbf4a', '#0d5c2c'],
+    id: 'zenithoverdrive', ...art('zenithoverdrive', 0), name: 'ZenithOverdrive', repo: 'glitchthekillah/ZenithOverdrive', color: ['#c6ff4d', '#2fbf4a', '#0d5c2c'],
     tagline: 'Gaming mode for Windows in one tap.',
     about: 'Switches your PC between Gaming and Normal mode: closes what you don\'t need, frees memory and gets out of the way.',
     category: 'Gaming',
@@ -44,7 +48,7 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'catalogued', name: 'Zenith Catalogued', color: ['#ffe08a', '#f5b82e', '#a0661a'],
+    id: 'catalogued', ...art('catalogued', 3), name: 'Zenith Catalogued', color: ['#ffe08a', '#f5b82e', '#a0661a'],
     tagline: 'Rate and track everything you watch, play, read and listen to.',
     about: 'One place for anime, shows, movies, games, manga, books and music, with its own play tracker (the Zenith Tracker) for Spotify, YouTube Music and more.',
     category: 'Media', web: 'https://catalogued.glitchthekillah.com',
@@ -57,13 +61,13 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'almighty', name: 'The Almighty', color: ['#ffd27a', '#d18a2a', '#5a3410'],
+    id: 'almighty', ...art('almighty', 1), name: 'The Almighty', color: ['#ffd27a', '#d18a2a', '#5a3410'],
     tagline: 'A Discord bot that does a bit of everything.',
     about: 'Music, anime, games, stats, TTS and more for your Discord server.',
     category: 'Discord', web: 'https://thealmightybot.com', downloads: [],
   },
   {
-    id: 'zenithrpg', name: 'ZenithRPG', color: ['#f5d27a', '#c9962a', '#1a2a55'],
+    id: 'zenithrpg', ...art('zenithrpg', 0), name: 'ZenithRPG', color: ['#f5d27a', '#c9962a', '#1a2a55'],
     tagline: 'A living fantasy world run by local AI.',
     about: 'A role-playing game where the world keeps going without you: people, towns, realms and wars, on your own PC with a phone app.',
     category: 'Games', comingSoon: true, downloads: [],
