@@ -1722,3 +1722,4 @@ dialog.modal:has(.czed) .modal-x{z-index:3;top:12px;right:12px;background:rgba(0
 .czed-foot{display:flex;align-items:center;gap:8px;padding:14px 24px 20px;border-top:1px solid var(--line)}.czed-foot .sp{flex:1}
 .btn.danger{color:var(--bad)}.btn.danger:hover{background:rgba(255,107,122,.12)}
 @media (max-width:620px){.czed-row,.czed-row.three{grid-template-columns:1fr}.czed-cv{width:70px}}
+.cz-rail{top:calc(var(--mus-top,92px) + 4px);z-index:1}
