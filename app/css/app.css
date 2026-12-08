@@ -1777,3 +1777,4 @@ body.minfx *,body.minfx *::before,body.minfx *::after{animation:none!important;t
 body.minfx #sky2{display:none}
 .calib{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(0,0,0,.35)}.calib>div{width:min(420px,90vw);background:var(--panel,#15131f);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:22px}
 .calib p{opacity:.75;margin:6px 0 14px}.calib i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.calib s{display:block;height:100%;width:0;background:var(--accent,#fff);transition:width .3s}.calib small{display:block;margin-top:10px;opacity:.7}
+body.lowfx .hero-slide:not([hidden]) img{animation:heroin .8s ease both}

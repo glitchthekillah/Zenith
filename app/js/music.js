@@ -321,7 +321,12 @@ async function playAt(p, off = 0, given = null) {
   if (!given) { if (p === MAN) player.manual.shift(); else player.pos = p % player.order.length; player.manualNow = p === MAN; }
   if (!given || off === 0) remember(t);
   player.now = t; player.playing = true; scrobble.start(t); paint(true);
-  let buf; try { buf = await load(t); } catch (e) { if (my !== token) return; toast(`Couldn't play ${t.Name}: ${e.message}`, 'err'); return skip(1); }
+  let buf; try { buf = await load(t); player.fails = 0; } catch (e) {
+    if (my !== token) return;
+    // One bad file skips ahead; three in a row means something bigger is wrong, so stop instead of flooding toasts
+    player.fails = (player.fails || 0) + 1;
+    if (player.fails >= 3) { player.fails = 0; stop(); toast(`Couldn't play these songs (${e.message}). ${t._local ? 'Try Local files > Rescan, or check the folder is still there.' : 'Check your connection to the server.'}`, 'err'); window.ZenithReport?.report(e, { message: `Music playback failed: ${e.message}`, extra: { local: !!t._local, base: t._local ? LOCAL_BASE : 'jellyfin' } }); return; }
+    toast(`Couldn't play ${t.Name}: ${e.message}`, 'err'); return skip(1); }
   if (my !== token) return;
   if (ctx().state === 'suspended') await ctx().resume();
   const at = ctx().currentTime + 0.05;

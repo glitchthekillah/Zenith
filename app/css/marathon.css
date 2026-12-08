@@ -113,7 +113,7 @@
 :root[data-style=marathon] .hero .hero-art,:root[data-style=marathon] .hero>img{filter:grayscale(.85) contrast(1.25) brightness(.92)}
 :root[data-style=marathon] .hero:hover .hero-art,:root[data-style=marathon] .hero:hover>img{filter:none;transition:filter .5s steps(5)}
 :root[data-style=marathon] .hero::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
 :root[data-style=marathon] .hero-in::after{content:'SPEC/PLATE · FEATURED TITLE · ARCHIVE COPY';display:block;margin-top:14px;font:500 9.5px/1.4 var(--mono);letter-spacing:.2em;color:var(--dim)}
 :root[data-style=marathon] .hero .meta{font:500 11.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 :root[data-style=marathon] .hero .meta .rated{border:1px solid var(--line2)}
@@ -329,3 +329,8 @@
 :root[data-style=marathon] .field :is(input,select,textarea):focus-visible{outline:none}
 :root[data-style=marathon] .field:focus-within{border-color:var(--m-acc);box-shadow:0 0 0 1px var(--m-acc)}
 :root[data-style=marathon] .top .field:focus-within{box-shadow:none}
+
+/* Slower graphics (Lighter effects / Minimal): keep the hero still and unfiltered so it doesn't drag the frame rate */
+:root[data-style=marathon] body.lowfx .hero::before{display:none}
+:root[data-style=marathon] body.lowfx .hero .hero-art,:root[data-style=marathon] body.lowfx .hero>img,:root[data-style=marathon] body.lowfx .hero .hero-art img{filter:none!important;animation:none!important;transform:none!important}
+:root[data-style=marathon] .hero-slide:not([hidden]) img{animation:heroin .8s ease both}
