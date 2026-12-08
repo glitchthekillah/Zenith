@@ -83,27 +83,71 @@ route('catalogued', async (tab = '', kind = '', st = '') => {
 });
 
 // ── Rate or update anything (also from movie and show pages) ────────────
-export async function rateDialog(key, title, ty) {
+// ── The Catalogued editor, the same one as on the site: status, score with stars, progress, dates,
+// rewatches, per-season scores for shows, a note, spoilers, private, favourite ──
+const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
+export const starRow = (v) => `<span class="cz-stars" aria-label="${v == null ? 'Not rated' : `${(+v).toFixed(1)} out of 10`}"><span>${STAR.repeat(5)}</span><span class="on" style="width:${v == null ? 0 : v * 10}%">${STAR.repeat(5)}</span></span>`;
+const tone = (v) => (v == null ? '' : v >= 8 ? 'hi' : v >= 6 ? 'mid' : v >= 4 ? 'lo' : 'bad');
+const STCOL = { Watching: '#5ee39a', Rewatching: '#7fc8ff', Finished: '#ffb547', Completed: '#8c6bff', Planning: '#a7a4bb', Paused: '#ffd36b', Dropped: '#ff6b7a', Owned: '#ff6fa5' };
+// A dropdown in Zenith's style (the system one can't be styled on Windows)
+function picker(name, options, value) {
+  return `<div class="zpick" data-name="${name}"><input type="hidden" name="${name}" value="${esc(value)}"><button type="button" class="zpick-btn" aria-haspopup="listbox"><i style="background:${STCOL[value] || 'var(--mute)'}"></i><span>${esc(options.find((o) => o[0] === value)?.[1] || '')}</span>${icon('chevron')}</button>
+    <div class="zpick-list" role="listbox" hidden>${options.map(([v, l]) => `<button type="button" role="option" data-v="${esc(v)}" class="${v === value ? 'on' : ''}"><i style="background:${STCOL[v] || 'var(--mute)'}"></i>${esc(l)}${v === value ? icon('check') : ''}</button>`).join('')}</div></div>`;
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.zpick-btn'), opt = e.target.closest('.zpick-list [data-v]');
+  for (const l of document.querySelectorAll('.zpick-list:not([hidden])')) if (!l.parentElement.contains(e.target) || opt) l.hidden = true;
+  if (btn) { const l = btn.nextElementSibling; l.hidden = !l.hidden; return; }
+  if (opt) {
+    const p = opt.closest('.zpick'), v = opt.dataset.v; p.querySelector('input').value = v;
+    p.querySelector('.zpick-btn span').textContent = opt.textContent; p.querySelector('.zpick-btn i').style.background = STCOL[v] || 'var(--mute)';
+    p.querySelectorAll('[data-v]').forEach((o) => { o.classList.toggle('on', o === opt); o.querySelector('.i')?.remove(); }); opt.insertAdjacentHTML('beforeend', icon('check'));
+    p.dispatchEvent(new CustomEvent('pick', { bubbles: true, detail: v }));
+  }
+});
+export async function rateDialog(key, title, ty, unitLabel = '') {
   if (!ready()) { toast('Sign in to your Zenith account to rate', 'err'); return; }
-  let d; try { d = await call(`/media/${encodeURIComponent(key)}`); } catch (e) { toast(e.message, 'err'); return; }
-  const e = d.mine?.entry, r = d.mine?.ratings?.[key], m = d.media || {}, eps = ['TV', 'Anime'].includes(m.ty || ty);
-  const opts = ['Watching', 'Finished', 'Completed', 'Planning', 'Paused', 'Dropped', 'Rewatching'].filter((s) => (m.ty === 'Game' ? true : s !== 'Finished'));
-  const dlg = modal(`<h2>${esc(m.t || title)}</h2><form class="cat-form">
-    <label class="lab">Status<select name="st">${opts.map((s) => `<option value="${s}"${(e?.status || (eps ? 'Watching' : 'Completed')) === s ? ' selected' : ''}>${word(s, m.ty || ty)}</option>`).join('')}</select></label>
-    <label class="lab">Score <b class="cat-val">${r ? (+r.score).toFixed(1) : '–'}</b><input type="range" name="sc" min="0" max="10" step="0.5" value="${r ? r.score : 7}"></label>
-    <label class="chk"><input type="checkbox" name="none" ${r ? '' : 'checked'}> No score</label>
-    ${eps ? `<label class="lab">Episodes watched<input type="number" name="pr" min="0" ${m.total ? `max="${m.total}"` : ''} value="${e?.progress || 0}">${m.total ? `<small class="hint">of ${m.total}</small>` : ''}</label>` : ''}
-    <label class="lab">Why this score? (optional)<textarea name="note" rows="3">${esc(r?.note || '')}</textarea></label>
-    <div class="acts"><button class="btn gold">Save</button><button type="button" class="btn" data-open="${SITE}/m/${encodeURIComponent(key)}">Open on Catalogued</button></div></form>`);
+  const mk = key.split('#')[0], unit = key.includes('#');
+  let d; try { d = await call(`/media/${encodeURIComponent(mk)}`); } catch (e) { toast(e.message, 'err'); return; }
+  const m = d.media || {}, T = m.ty || ty, e = d.mine?.entry || { status: ['Movie'].includes(T) || m.unit === 'Watch' || m.unit === 'Read' ? 'Completed' : 'Watching', progress: 0 }, r = d.mine?.ratings?.[key];
+  const isG = T === 'Game', noProg = T === 'Movie' || m.unit === 'Watch' || m.unit === 'Read';
+  const progLabel = isG ? 'Hours played' : ['Manga', 'Book', 'Novel', 'One Shot'].includes(T) ? 'Chapters read' : T === 'Album' ? 'Tracks heard' : 'Episodes watched';
+  const reLabel = { Game: 'Times replayed', Manga: 'Times reread', Book: 'Times reread', Novel: 'Times reread', Album: 'Times relistened' }[T] || 'Times rewatched';
+  const opts = ['Watching', 'Rewatching', 'Finished', 'Completed', 'Planning', 'Paused', 'Dropped', 'Owned'].filter((s) => isG || (s !== 'Finished' && s !== 'Owned')).map((s) => [s, word(s, T)]);
+  const seasons = !unit && mk.startsWith('tmdb-tv') ? (m.seasons || []).filter((x) => x.n > 0) : [];
+  const sc0 = r ? +r.score : 0, bg = m.banner || m.cover || '';
+  const dlg = modal(`<form class="czed">
+    <div class="czed-head">${bg ? `<div class="czed-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}${m.cover ? `<img class="czed-cv" src="${esc(m.cover)}" alt="">` : ''}
+      <div class="czed-t"><small>${esc([m.yr, T].filter(Boolean).join(' · '))}</small><h2>${esc(unitLabel || m.t || title)}</h2></div>
+      <button type="button" class="czed-fav${e.fav ? ' on' : ''}" aria-label="Favourite" title="Favourite">${icon('heart')}</button></div>
+    <div class="czed-body">
+      ${unit ? '' : `<div class="czed-row"><label class="lab">Status${picker('st', opts, e.status)}</label>${noProg ? '' : `<label class="lab">${progLabel}<span class="czed-step"><button type="button" data-step="-1" aria-label="Less">${icon('minus')}</button><input type="number" name="pr" min="0" step="${isG ? 0.1 : 1}" ${m.total && !isG ? `max="${m.total}"` : ''} value="${isG ? Math.round((e.progress || 0) / 6) / 10 : e.progress || 0}"><button type="button" data-step="1" aria-label="More">${icon('plus')}</button></span>${m.total && !isG ? `<small class="hint">of ${m.total}</small>` : ''}</label>`}</div>`}
+      ${seasons.length ? `<div class="czed-seas"><span class="hint">Scores are per season. The show's score is their average.</span>${seasons.map((x) => { const sr = d.mine?.ratings?.[`${mk}#s${x.n}`]; return `<div class="czed-s"><b>${esc(x.name)}</b>${starRow(sr?.score ?? null)}<em class="${tone(sr?.score ?? null)}">${sr ? (+sr.score).toFixed(1) : '–'}</em><button type="button" class="btn small" data-season="${x.n}" data-sname="${esc(x.name)}">${sr ? 'Change' : 'Rate'}</button></div>`; }).join('')}</div>`
+        : `<div class="czed-score"><div class="czed-big"><b class="${r ? tone(sc0) : ''}">${r ? sc0.toFixed(1) : '–'}</b>${starRow(r ? sc0 : null)}</div><input type="range" name="sc" min="0" max="10" step="0.1" value="${sc0}" style="--p:${sc0 * 10}%"><div class="czed-ticks"><span>0</span><span>2.5</span><span>5</span><span>7.5</span><span>10</span></div></div>`}
+      ${unit ? '' : `<div class="czed-row three"><label class="lab">Start date<input type="date" name="sd" value="${esc(e.start || '')}"></label><label class="lab">Finish date<input type="date" name="fd" value="${esc(e.finish || '')}"></label><label class="lab">${reLabel}<input type="number" name="rw" min="0" value="${e.rewatches || 0}"></label></div>`}
+      ${seasons.length ? '' : `<label class="lab">Why this score?<textarea name="note" rows="3" placeholder="Optional. Shows under your rating and on your profile.">${esc(r?.note || '')}</textarea></label>
+      <div class="czed-toggles"><label class="tog"><input type="checkbox" name="none" ${!r && !unit ? 'checked' : ''}><span></span>No score yet</label><label class="tog"><input type="checkbox" name="sp" ${r?.spoiler ? 'checked' : ''}><span></span>Contains spoilers</label><label class="tog"><input type="checkbox" name="pv" ${r?.private ? 'checked' : ''}><span></span>Private</label></div>`}
+    </div>
+    <div class="czed-foot">${(unit ? r : d.mine?.entry) ? `<button type="button" class="btn ghost danger" data-del>${icon('trash')} Remove</button>` : ''}<span class="sp"></span><button type="button" class="btn" data-open="${SITE}/m/${encodeURIComponent(mk)}">${icon('link')} Catalogued</button><button class="btn gold">Save</button></div></form>`, { wide: true });
   const f = dlg.querySelector('form');
-  f.sc.oninput = () => { f.none.checked = false; dlg.querySelector('.cat-val').textContent = (+f.sc.value).toFixed(1); };
+  const paint = () => { if (!f.sc) return; const none = f.none?.checked, v = +f.sc.value; const b = dlg.querySelector('.czed-big b'); b.textContent = none ? '–' : v.toFixed(1); b.className = none ? '' : tone(v); dlg.querySelector('.czed-big .cz-stars .on').style.width = `${none ? 0 : v * 10}%`; f.sc.style.setProperty('--p', `${v * 10}%`); f.sc.classList.toggle('off', !!none); };
+  if (f.sc) f.sc.oninput = () => { if (f.none) f.none.checked = false; paint(); };
+  if (f.none) f.none.onchange = paint; paint();
+  dlg.querySelector('.czed-fav').onclick = (ev) => ev.currentTarget.classList.toggle('on');
+  dlg.querySelectorAll('[data-step]').forEach((b) => (b.onclick = () => { const s = isG ? 0.5 : 1; f.pr.value = Math.max(0, Math.round((+f.pr.value + s * +b.dataset.step) * 10) / 10); if (m.total && !isG) f.pr.value = Math.min(m.total, +f.pr.value); }));
+  f.addEventListener('pick', (ev) => { if (!f.pr || isG) return; if ((ev.detail === 'Completed' || ev.detail === 'Finished') && m.total) f.pr.value = m.total; });
+  const saveEntry = () => call(`/entry/${encodeURIComponent(mk)}`, { method: 'PUT', body: { status: f.st.value, progress: noProg ? (['Completed', 'Finished'].includes(f.st.value) ? 1 : 0) : isG ? Math.round(+f.pr.value * 60) : Math.max(0, +f.pr.value || 0), start: f.sd.value, finish: f.fd.value, rewatches: +f.rw.value || 0, fav: dlg.querySelector('.czed-fav').classList.contains('on') } });
+  dlg.querySelectorAll('[data-season]').forEach((b) => (b.onclick = async () => { try { await saveEntry(); } catch {} dlg.close(); rateDialog(`${mk}#s${b.dataset.season}`, title, T, `${m.t || title} · ${b.dataset.sname}`); }));
+  const del = dlg.querySelector('[data-del]');
+  if (del) del.onclick = async () => { try { await call(unit ? `/rating?key=${encodeURIComponent(key)}` : `/entry/${encodeURIComponent(mk)}`, { method: 'DELETE' }); dlg.close(); LIST = null; toast('Removed from Catalogued', 'ok'); paintRateButtons(); } catch (x) { toast(x.message, 'err'); } };
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const b = f.querySelector('.btn.gold'); b.disabled = true;
     try {
-      const st = f.st.value, done = st === 'Completed' || st === 'Finished';
-      await call(`/entry/${encodeURIComponent(key)}`, { method: 'PUT', body: { status: st, progress: eps ? Math.max(0, +f.pr.value || 0) : done ? 1 : 0 } });
-      if (!f.none.checked) await call('/rating', { method: 'PUT', body: { key, score: +f.sc.value, note: f.note.value.trim(), label: m.t || title } });
-      else if (r) await call(`/rating?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
+      if (!unit) await saveEntry();
+      if (!seasons.length) {
+        if (!f.none?.checked) await call('/rating', { method: 'PUT', body: { key, score: +f.sc.value, note: f.note.value.trim(), spoiler: f.sp.checked, private: f.pv.checked, label: unit ? unitLabel : '' } });
+        else if (r) await call(`/rating?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
+      }
       dlg.close(); LIST = null; toast('Saved to Catalogued', 'ok'); paintRateButtons();
     } catch (x) { toast(x.message, 'err'); b.disabled = false; }
   };
