@@ -71,16 +71,45 @@ route('catalogued', async (tab = '', kind = '', st = '') => {
     return hero + `<div class="cz-lists">${rail}<div>${pills}${grid ? `<div class="cz-grid">${grid}</div>` : '<div class="empty"><h2>Nothing here yet</h2></div>'}</div></div>`;
   }
 
-  const d = await call(`/listening?user=${encodeURIComponent(m.handle)}&range=month&n=10&tz=${new Date().getTimezoneOffset()}`).catch(() => null);
-  if (!d || !d.total?.n) return hero + '<div class="empty"><h2>No listening this month</h2><p>Play music in Zenith (signed in) or use the Zenith Tracker, and it lands here.</p></div>';
-  const ranks = (rows, sub) => { const max = rows[0]?.n || 1; return rows.map((r, i) => `<div class="cz-rank"><span class="cz-n">${i + 1}</span><span class="cz-rt"><b>${esc(r.name)}</b>${sub ? `<small>${esc(r.artist || '')}</small>` : ''}${bar(r.n / max)}</span><span class="cz-pc">${r.n.toLocaleString()}</span></div>`).join(''); };
-  const top = d.artists?.[0];
-  return hero + `<div class="cz-listen">
-    <article class="cz-big"><small class="cz-eyebrow">This month</small><div class="cz-bignums"><span><b>${d.total.n.toLocaleString()}</b>plays</span><span><b>${Math.round((d.total.ms || 0) / 3.6e6)}</b>hours</span></div>${top ? `<p>Most played: <b>${esc(top.name)}</b>, ${top.n.toLocaleString()} plays</p>` : ''}</article>
-    <section class="cz-col"><h3 class="cz-h">Top artists</h3>${ranks(d.artists || [])}</section>
-    <section class="cz-col"><h3 class="cz-h">Top songs</h3>${ranks(d.tracks || [], true)}</section>
-    <section class="cz-col"><h3 class="cz-h">Top albums</h3>${ranks(d.albums || [], true)}</section></div>`;
+  // ── Listening: the same picture as on the site, with covers and artist photos ──
+  const range = ['week', 'month', 'year', 'all'].includes(kind) || /^\d{4}$/.test(kind) ? kind : 'month';
+  const d = await call(`/listening?user=${encodeURIComponent(m.handle)}&range=${range}&n=10&tz=${new Date().getTimezoneOffset()}`).catch(() => null);
+  const ranges = [['week', 'This week'], ['month', 'This month'], ['year', 'Last 12 months'], ['all', 'All time'], ...((d?.years || []).map((y) => [String(y.y), String(y.y)]))];
+  const seg = `<div class="lz-range">${ranges.map(([k, l]) => `<a class="${k === range ? 'on' : ''}" href="#/catalogued/listening/${k}">${l}</a>`).join('')}</div>`;
+  if (!d || !d.total?.n) return hero + seg + '<div class="empty"><h2>Nothing played yet</h2><p>Play music in Zenith (signed in) or install the Zenith Tracker, and it lands here.</p><button class="btn gold" data-open="' + SITE + '/tracker">Get the tracker</button></div>';
+  const plays = (n) => `${n.toLocaleString()} ${n === 1 ? 'play' : 'plays'}`, hrs = Math.round((d.total.ms || 0) / 3.6e6);
+  // Streak: days in a row up to today (or yesterday) with something played
+  const dayset = new Set((d.days || []).map((x) => x.d)), iso = (t) => new Date(t - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  let streak = 0, t = Date.now(); if (!dayset.has(iso(t))) t -= 864e5; while (dayset.has(iso(t))) { streak++; t -= 864e5; }
+  const clock = Array.from({ length: 24 }, (_, h) => (d.clock || []).find((x) => x.h === h)?.n || 0), cmax = Math.max(1, ...clock), busy = clock.indexOf(Math.max(...clock));
+  const hr = (h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+  const months = (d.months || []).slice(-12), mmax = Math.max(1, ...months.map((x) => x.n));
+  const mname = (s) => new Date(s + '-15').toLocaleDateString(undefined, { month: 'short' });
+  const site = (k, r) => `${SITE}/u/${encodeURIComponent(m.handle)}/music/${k === 'artist' ? `artist/${encodeURIComponent(r.name)}` : `track/${encodeURIComponent(r.artist)}/${encodeURIComponent(k === 'track' ? r.name : r.name)}`}`;
+  const art = (k, r, cls) => `<span class="${cls}${k === 'artist' ? ' round' : ''}" data-lz-ar="${esc(k === 'artist' ? r.name : r.artist || '')}" data-lz-tr="${esc(k === 'track' ? r.name : '')}" data-lz-al="${esc(k === 'album' ? r.name : '')}">${icon(k === 'artist' ? 'user' : 'music')}</span>`;
+  const ranks = (rows, k) => { const mx = rows[0]?.n || 1; return rows.map((r, i) => `<button class="lz-row" data-open="${esc(k === 'album' ? `${SITE}/u/${encodeURIComponent(m.handle)}/music/artist/${encodeURIComponent(r.artist)}` : site(k, r))}"><span class="lz-n">${i + 1}</span>${art(k, r, 'lz-th')}<span class="lz-t"><b>${esc(r.name)}</b>${k !== 'artist' ? `<small>${esc(r.artist || '')}</small>` : ''}<i class="lz-bar"><i style="width:${(r.n / mx) * 100}%"></i></i></span><span class="lz-c">${r.n.toLocaleString()}</span></button>`).join(''); };
+  const ago = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.max(1, Math.round(s / 60))}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`; };
+  const top = [['artist', d.artists[0], 'Top artist'], ['album', d.albums[0], 'Top album'], ['track', d.tracks[0], 'Top song']].filter((x) => x[1]);
+  setTimeout(lzArt, 0);
+  return hero + seg + `<div class="lz">
+    <div class="lz-stats"><div><b>${d.total.n.toLocaleString()}</b><span>Plays</span></div><div><b>${hrs.toLocaleString()}</b><span>${hrs === 1 ? 'Hour' : 'Hours'}</span></div><div><b>${(d.total.artists || 0).toLocaleString()}</b><span>Artists</span></div><div><b>${(d.total.tracks || 0).toLocaleString()}</b><span>Songs</span></div><div><b>${streak}</b><span>Day streak</span></div><div><b>${Math.max(...clock) ? hr(busy) : '–'}</b><span>Busiest hour</span></div></div>
+    <div class="lz-hi">${top.map(([k, r, l]) => `<button class="lz-card" data-open="${esc(k === 'album' ? `${SITE}/u/${encodeURIComponent(m.handle)}/music/artist/${encodeURIComponent(r.artist)}` : site(k, r))}">${art(k, r, 'lz-cart')}<span class="lz-ct"><small>${l}</small><b>${esc(r.name)}</b>${k !== 'artist' && r.artist ? `<span>${esc(r.artist)}</span>` : ''}<em>${plays(r.n)}</em></span></button>`).join('')}</div>
+    <div class="lz-cols"><section class="lz-box"><h3>Top artists</h3>${ranks(d.artists, 'artist')}</section><section class="lz-box"><h3>Top songs</h3>${ranks(d.tracks, 'track')}</section><section class="lz-box"><h3>Top albums</h3>${ranks(d.albums, 'album')}</section></div>
+    <div class="lz-cols two"><section class="lz-box"><h3>When you listen</h3><div class="lz-clock">${clock.map((n, h) => `<i title="${hr(h)}: ${plays(n)}" style="--h:${(n / cmax) * 100}%" class="${h === busy && n ? 'peak' : ''}"></i>`).join('')}</div><div class="lz-axis"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div></section>
+      <section class="lz-box"><h3>Plays by month</h3><div class="lz-months">${months.map((x) => `<span><i style="--h:${(x.n / mmax) * 100}%" title="${plays(x.n)}"></i><small>${mname(x.m)}</small></span>`).join('')}</div></section></div>
+    <section class="lz-box"><h3>Recently played</h3><div class="lz-recent">${(d.recent || []).slice(0, 12).map((p) => `<button class="lz-rp" data-open="${esc(site('track', { name: p.track, artist: p.artist }))}">${art('track', { name: p.track, artist: p.artist }, 'lz-th')}<span class="lz-t"><b>${esc(p.track)}</b><small>${esc(p.artist)}</small></span><span class="lz-when">${ago(p.ts)}</span></button>`).join('')}</div></section>
+    ${d.loved?.length ? `<section class="lz-box"><h3>Loved songs</h3><div class="lz-recent">${d.loved.slice(0, 8).map((l) => `<button class="lz-rp" data-open="${esc(site('track', { name: l.track, artist: l.artist }))}">${art('track', { name: l.track, artist: l.artist }, 'lz-th')}<span class="lz-t"><b>${esc(l.track)}</b><small>${esc(l.artist)}</small></span>${icon('heart', 'lz-heart')}</button>`).join('')}</div></section>` : ''}
+  </div>`;
 });
+// Covers and artist photos for the Listening tab (from Catalogued, which asks Deezer)
+const LZ = new Map();
+function lzArt() {
+  for (const el of document.querySelectorAll('[data-lz-ar]:not([data-done])')) {
+    el.dataset.done = 1; const k = `${el.dataset.lzAr}|${el.dataset.lzTr}|${el.dataset.lzAl}`;
+    if (!LZ.has(k)) LZ.set(k, call(`/art?artist=${encodeURIComponent(el.dataset.lzAr)}&track=${encodeURIComponent(el.dataset.lzTr)}&album=${encodeURIComponent(el.dataset.lzAl)}`).then((x) => x.url || '').catch(() => ''));
+    LZ.get(k).then((u) => { if (u) { el.innerHTML = `<img src="${esc(u)}" alt="" loading="lazy">`; el.classList.add('has'); } });
+  }
+}
 
 // ── Rate or update anything (also from movie and show pages) ────────────
 // ── The Catalogued editor, the same one as on the site: status, score with stars, progress, dates,
