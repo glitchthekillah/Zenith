@@ -374,7 +374,7 @@ async function qrRedeem(link) {
 const loadQr = () => (window.qrcode ? Promise.resolve() : new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = ok; s.onerror = () => bad(new Error("Couldn't load the QR code maker.")); document.head.append(s); }));
 function qrDialog() {
   const acc = current();
-  const d = modal(`<h2>Sign in a phone</h2><p class="hint">Open your phone's camera and point it at this code. Zenith opens and signs in to <b>${esc(acc.email)}</b>. The code works once, for 10 minutes.</p><div class="qr-box" style="display:grid;place-items:center;min-height:260px"><span class="hint">Making a code...</span></div><p class="err"></p><div class="modal-actions"><button class="btn" data-qr-new>${icon('refresh')} New code</button><button class="btn gold" data-close>Done</button></div>`);
+  const d = modal(`<h2>Sign in a phone</h2><p class="hint">Open your phone's camera and point it at this code. Zenithfin opens and signs in to <b>${esc(acc.email)}</b>. The code works once, for 10 minutes.</p><div class="qr-box" style="display:grid;place-items:center;min-height:260px"><span class="hint">Making a code...</span></div><p class="err"></p><div class="modal-actions"><button class="btn" data-qr-new>${icon('refresh')} New code</button><button class="btn gold" data-close>Done</button></div>`);
   let timer;
   const make = async () => {
     clearTimeout(timer); d.querySelector('.err').textContent = '';
@@ -465,7 +465,7 @@ async function downloadRecovery(code, d) {
   say(`${icon('check')} Downloaded as <b>${name}</b> to your browser's downloads folder.`);
 }
 function tvDialog(opts) {
-  const d = modal(`<h2>Sign in with your phone</h2><p>On a phone or computer signed in to Zenith, open <b>Settings, Profile, Sign in a TV</b> and enter this code:</p><p class="pair-code">······</p><p class="err"></p>`);
+  const d = modal(`<h2>Sign in with your phone</h2><p>On a phone or computer signed in to Zenithfin, open <b>Settings, Profile, Sign in a TV</b> and enter this code:</p><p class="pair-code">······</p><p class="err"></p>`);
   d.dataset.tvPair = '1';
   tvCode((code) => { d.querySelector('.pair-code').textContent = code; }, opts)
     .then((ok) => { if (ok) { d.close(); finish('Signed in. Your profiles are here.'); } })

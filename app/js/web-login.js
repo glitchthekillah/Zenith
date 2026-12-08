@@ -5,7 +5,7 @@ export function browserWebLogin(url, verify) {
   const loginUrl = new URL('/login', target.origin);
   loginUrl.searchParams.set('zenith-connect', nonce);
   const popup = window.open(loginUrl.href, '_blank', 'popup,width=600,height=800');
-  if (!popup) return Promise.reject(new Error('Allow popups for Zenith, then try again.'));
+  if (!popup) return Promise.reject(new Error('Allow popups for Zenithfin, then try again.'));
   return new Promise((resolve, reject) => {
     let done = false, verifying = false;
     const cleanup = () => { window.removeEventListener('message', receive); clearInterval(timer); clearTimeout(timeout); };
@@ -23,7 +23,7 @@ export function browserWebLogin(url, verify) {
         popup.postMessage({ type: 'zenith-kavita-accepted', nonce }, target.origin);
         popup.close();
         resolve(verified);
-      } catch { fail(new Error('Kavita signed in, but Zenith could not verify the connection. Try again.')); }
+      } catch { fail(new Error('Kavita signed in, but Zenithfin could not verify the connection. Try again.')); }
     }
     window.addEventListener('message', receive);
     const timer = setInterval(() => { if (popup.closed && !verifying) fail(new Error('Sign-in was closed before it finished.')); }, 500);

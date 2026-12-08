@@ -543,7 +543,7 @@ function report(paused) { if (!S?.pb) return; S.reported = Date.now(); if (S.ite
 function discord() {
   if (!desktop || !S || !settings.app.discord) return;
   const it = S.item, ep = it.Type === 'Episode';
-  if (S.v.paused) return desktop.discord({ details: ep ? it.SeriesName : it.Name, state: 'Paused', text: 'Zenith' });
+  if (S.v.paused) return desktop.discord({ details: ep ? it.SeriesName : it.Name, state: 'Paused', text: 'Zenithfin' });
   desktop.discord({ details: ep ? it.SeriesName : it.Name, state: ep ? `S${it.ParentIndexNumber} E${it.IndexNumber} · ${it.Name}` : String(it.ProductionYear || ''), start: Date.now() - pos() * 1000, end: Date.now() + (duration() - pos()) * 1000, text: 'Watching on Zenith' });
 }
 function ended() {

@@ -10,7 +10,7 @@ const art = (id, shots) => ({ icon: `${IMG}${id}/icon.png`, shots: Array.from({ 
 
 export const PRODUCTS = [
   {
-    id: 'zenith', ...art('zenith', 7), name: 'Zenith', repo: 'glitchthekillah/Zenith', color: ['#f6a33c', '#e0577b', '#6c3fd1'],
+    id: 'zenith', ...art('zenith', 7), name: 'Zenithfin', repo: 'glitchthekillah/Zenith', color: ['#f6a33c', '#e0577b', '#6c3fd1'],
     tagline: 'Movies, shows, music, books and manga in one app.',
     about: 'A free app for your Jellyfin, Kavita and Seerr server: watch movies and shows, listen to music, read books and manga, and request new titles.',
     category: 'Media', featured: true,

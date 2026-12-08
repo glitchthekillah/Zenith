@@ -54,10 +54,10 @@ document.body.classList.toggle('calm', settings.app.liveSky === false);
         bad = 0; const f = Math.round(fps);
         if (!settings.app.lowfx) {
           settings.app.lowfx = true; save(); document.body.classList.add('lowfx');
-          toast(`Zenith was running at about ${f} frames a second on this computer, so it switched to lighter effects (no glass blur, a lighter background). To switch back: Settings > Look > Lighter effects.`, 'info', async () => { settings.app.lowfx = false; settings.app.lowfxChosen = true; save(); document.body.classList.remove('lowfx'); });
+          toast(`Zenithfin was running at about ${f} frames a second on this computer, so it switched to lighter effects (no glass blur, a lighter background). To switch back: Settings > Look > Lighter effects.`, 'info', async () => { settings.app.lowfx = false; settings.app.lowfxChosen = true; save(); document.body.classList.remove('lowfx'); });
         } else {
           settings.app.liveSky = false; save(); document.body.classList.add('calm');
-          toast(`Still only about ${f} frames a second, so Zenith paused the moving background. To turn it back on: Settings > Look > Moving background.`, 'info', async () => { settings.app.liveSky = true; settings.app.lowfxChosen = true; save(); document.body.classList.remove('calm'); window.zenithSky?.wake?.(); });
+          toast(`Still only about ${f} frames a second, so Zenithfin paused the moving background. To turn it back on: Settings > Look > Moving background.`, 'info', async () => { settings.app.liveSky = true; settings.app.lowfxChosen = true; save(); document.body.classList.remove('calm'); window.zenithSky?.wake?.(); });
           return;
         }
       }
@@ -116,7 +116,7 @@ if (desktop && !phone && !television) {
   $('#titlebar').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-win]'); if (!b) return;
     const a = b.dataset.win;
-    if (a === 'pin') { const on = !b.classList.contains('on'); paint(await desktop.win('pin', on)); toast(on ? 'Zenith stays on top of other windows' : 'Back to normal'); return; }
+    if (a === 'pin') { const on = !b.classList.contains('on'); paint(await desktop.win('pin', on)); toast(on ? 'Zenithfin stays on top of other windows' : 'Back to normal'); return; }
     paint((await desktop.win(a)) || {});
   });
   $('#titlebar').addEventListener('dblclick', async (e) => { if (!e.target.closest('.tb-buttons')) paint(await desktop.win('maximize')); });

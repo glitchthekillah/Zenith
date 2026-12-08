@@ -139,7 +139,7 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
 fn create_main(app: &AppHandle) -> tauri::Result<()> {
     #[allow(unused_mut)]
     let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Zenith")
+        .title("Zenithfin")
         .inner_size(1320.0, 840.0)
         .min_inner_size(320.0, 180.0)
         .decorations(false) // the app draws its own title bar (same on Windows and Linux)

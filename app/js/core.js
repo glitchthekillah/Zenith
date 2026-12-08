@@ -84,7 +84,7 @@ async function requestHttp(url, { method = 'GET', headers = {}, body, raw = fals
   if (desktop) r = await desktop.http(url, opts);
   else {
     const res = await fetch('/api/http', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zenith-Session': webSession }, body: JSON.stringify({ url, ...opts }) });
-    r = await res.json().catch(() => ({ error: 'The Zenith web server did not answer.' }));
+    r = await res.json().catch(() => ({ error: 'The Zenithfin web server did not answer.' }));
     if (!res.ok) throw new HttpError(r.error || 'Request failed.', res.status);
   }
   if (raw) return r;

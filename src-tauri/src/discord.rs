@@ -66,7 +66,7 @@ pub fn shape(a: &Value) -> Option<Value> {
     let image = a["image"].as_str().filter(|i| i.starts_with("https://")).unwrap_or("zenith");
     let mut out = json!({
         "type": if a["type"] == "reading" { 0 } else { 3 },
-        "assets": { "large_image": image, "large_text": s("text").unwrap_or_else(|| "Zenith".into()) },
+        "assets": { "large_image": image, "large_text": s("text").unwrap_or_else(|| "Zenithfin".into()) },
         "instance": false,
     });
     if let Some(d) = s("details") { out["details"] = d.into(); }

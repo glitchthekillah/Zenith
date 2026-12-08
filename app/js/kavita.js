@@ -42,7 +42,7 @@ export async function signInWithWebsite(url) {
   };
   // Android can't open a second app window, so the sign-in page runs in a native full-screen view instead.
   const android = globalThis.ZenithAndroid?.webLogin ? await androidWebLogin(url) : null;
-  const r = android ? await verify(android).catch(() => { throw new Error('Kavita signed in, but Zenith could not verify the connection. Try again.'); })
+  const r = android ? await verify(android).catch(() => { throw new Error('Kavita signed in, but Zenithfin could not verify the connection. Try again.'); })
     : globalThis.ZenithAndroid?.webLogin ? null
     : desktop?.webLogin ? await desktop.webLogin(url) : await browserWebLogin(url, verify);
   if (!r) throw new Error('Sign-in was closed before it finished.');

@@ -34,7 +34,7 @@ const secs = (t) => (t.RunTimeTicks || 0) / 1e7;
 const square = (it, sub, href) => `<a class="card" href="${href}"><div class="art square">${artOf(it) ? `<img loading="lazy" src="${esc(artOf(it))}" alt="">` : `<span class="ph">${icon('music')}</span>`}</div><div class="meta"><b>${esc(it.Name)}</b><small>${esc(sub || '')}</small></div></a>`;
 const albumCard = (a) => square(a, [a.AlbumArtist, a.ProductionYear].filter(Boolean).join(' · '), `#/album/${a.Id}`);
 const artistCard = (a) => square(a, a.AlbumCount ? plural(a.AlbumCount, 'album') : 'Artist', `#/artist/${a.Id}`);
-const listCard = (p) => square(p, `${p._z ? 'Zenith · ' : ''}${p.ChildCount ? plural(p.ChildCount, 'song') : 'Playlist'}`, p._z ? `#/zlist/${p.Id.slice(1)}` : `#/playlist/${p.Id}`);
+const listCard = (p) => square(p, `${p._z ? 'Zenithfin · ' : ''}${p.ChildCount ? plural(p.ChildCount, 'song') : 'Playlist'}`, p._z ? `#/zlist/${p.Id.slice(1)}` : `#/playlist/${p.Id}`);
 // Songs are kept by id between pages, so any row can be played from its list
 const known = new Map();
 const keep = (list) => { list.forEach((t) => known.set(t.Id, t)); return list; };
@@ -142,7 +142,7 @@ route('zlist', async (id) => {
   // entries for removal are positions in the saved list
   const withPos = rows.replace(/data-trk-menu="([^"]+)"\s+data-pl="(z[^"]+)"/g, (m, tid, pl) => { const i = got.findIndex((x) => x?.Id === tid); return `data-trk-menu="${tid}" data-pl="${pl}" data-entry="${i}"`; });
   const ids = list.map((t) => t.Id).join(','), total = list.reduce((a, t) => a + secs(t), 0);
-  return `<div class="mus-hero"><div class="mus-cover ph">${icon('list')}</div><div><span class="kicker">Zenith playlist</span><h1>${esc(l.name)}</h1><p>${plural(list.length, 'song')} · ${fmtTime(total)}${missing ? ` · ${plural(missing, 'song')} not found (a server that's off, or a file that moved)` : ''}</p>
+  return `<div class="mus-hero"><div class="mus-cover ph">${icon('list')}</div><div><span class="kicker">Zenithfin playlist</span><h1>${esc(l.name)}</h1><p>${plural(list.length, 'song')} · ${fmtTime(total)}${missing ? ` · ${plural(missing, 'song')} not found (a server that's off, or a file that moved)` : ''}</p>
     <div class="acts">${list.length ? `<button class="btn gold" data-play-list="${ids}">${icon('play')} Play</button><button class="btn" data-play-list="${ids}" data-shuf>${icon('shuffle')} Shuffle</button>` : ''}<button class="btn danger" data-zl-delete="${id}">${icon('x')} Delete playlist</button></div></div></div>
     ${list.length ? withPos : '<div class="empty"><h2>This playlist is empty</h2><p>Add songs with the menu next to any song.</p></div>'}`;
 });
@@ -220,7 +220,7 @@ route('local', async (tab = '') => {
   else if (tab === 'music') { const al = localAlbums().sort((a, b) => (a.artist || '').localeCompare(b.artist || '') || a.name.localeCompare(b.name)); body = al.length ? `<div class="acts" style="margin-bottom:12px"><button class="btn gold" data-play-local-all>${icon('shuffle')} Shuffle all ${plural(songs.length, 'song')}</button></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div>` : empty('music'); }
   else if (tab === 'videos') body = all.other.length ? `<div class="vid-list">${all.other.map((x) => { const v = x.e, at = (settings.localResume || {})[v.id]; return `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(x.c.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', settings.localWatched[v.id] ? 'watched' : at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div>` : empty('other videos');
   else body = `${lib?.folders.length ? `<div class="lib-folders">${lib.folders.map((f) => `<span class="chip">${icon('book')} ${esc(f)} <button class="icon-btn small" data-lib-rm="${esc(f)}" aria-label="Remove folder">${icon('x')}</button></span>`).join('')}</div><p class="hint">${plural(counts.movies, 'movie')}, ${plural(counts.shows, 'show')}, ${plural(songs.length, 'song')} and ${plural(counts.videos, 'other video')}${lib.scanned ? `. Checked ${new Date(lib.scanned * 1000).toLocaleString()}` : ''}.</p>` : ''}
-    <div class="empty" style="text-align:left;max-width:640px"><h2>${lib?.folders.length ? 'How Zenith reads your files' : 'Add your movies, shows and music'}</h2><p>Pick the folders where you keep them. Zenith only reads them, it never changes, moves or uploads anything.</p>
+    <div class="empty" style="text-align:left;max-width:640px"><h2>${lib?.folders.length ? 'How Zenithfin reads your files' : 'Add your movies, shows and music'}</h2><p>Pick the folders where you keep them. Zenith only reads them, it never changes, moves or uploads anything.</p>
     <p class="hint">Movies are found by name and year, like <b>Dune Part Two (2024).mkv</b>. Episodes by <b>S02E05</b> in the name, or a <b>Season 2</b> folder inside the show's folder. Songs by their tags. Subtitle files with the same name as a video (<b>Film.srt</b>, <b>Film.en.srt</b>) show up as subtitles.</p>
     ${account.signedIn ? '<p class="hint">Movies and shows get posters from TMDB, and finishing one marks it watched on Zenith Catalogued.</p>' : '<p class="hint">Sign in to your Zenith account to get posters, and to have what you finish marked watched on Zenith Catalogued.</p>'}</div>`;
   return top + body;
@@ -667,7 +667,7 @@ async function pickPlaylist(ids) {
 function newPlaylist(ids = '') {
   const mixed = !jf.ready() || ids.split(',').some((x) => x.startsWith('local:'));
   const d = modal(`<h2>New playlist</h2><form style="display:grid;gap:12px"><label class="lab">Name<div class="field">${icon('list')}<input name="n" required maxlength="80" autocomplete="off"></div></label>
-    ${mixed ? '<p class="hint">This one is a Zenith playlist, so it can hold songs from your server and files on this computer.</p>' : `<label class="chk"><input type="checkbox" name="z"> Zenith playlist (can mix server songs and files on this computer; otherwise it's saved on Jellyfin)</label>`}<button class="btn gold">Make it</button></form>`);
+    ${mixed ? '<p class="hint">This one is a Zenithfin playlist, so it can hold songs from your server and files on this computer.</p>' : `<label class="chk"><input type="checkbox" name="z"> Zenith playlist (can mix server songs and files on this computer; otherwise it's saved on Jellyfin)</label>`}<button class="btn gold">Make it</button></form>`);
   d.querySelector('form').onsubmit = async (e) => {
     e.preventDefault(); const name = e.target.n.value.trim(); if (!name) return;
     if (mixed || e.target.z?.checked) { const id = Date.now().toString(36); settings.music.lists.push({ id, name, items: ids ? ids.split(',').map(ref) : [] }); save(); d.close(); toast('Playlist made', 'ok'); location.hash = `#/zlist/${id}`; return; }

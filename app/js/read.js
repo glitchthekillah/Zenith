@@ -97,7 +97,7 @@ export async function openReader(chapterId, seriesId) {
   $('.rd-bottom input').oninput = (ev) => go(Number(ev.target.value));
   el().onclick = onClick;
   el().onchange = onChange;
-  desktop?.discord(settings.app.discord ? { type: 'reading', details: R.title, state: R.sub || 'Reading', text: 'Reading on Zenith' } : null);
+  desktop?.discord(settings.app.discord ? { type: 'reading', details: R.title, state: R.sub || 'Reading', text: 'Reading on Zenithfin' } : null);
   draw();
   $('.rd-body').focus();
 }

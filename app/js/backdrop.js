@@ -64,7 +64,7 @@ export function saveImage(file) {
     fr.onerror = () => bad(new Error('Could not read that file.'));
     fr.onload = () => {
       const im = new Image();
-      im.onerror = () => bad(new Error("That file isn't a picture Zenith can open."));
+      im.onerror = () => bad(new Error("That file isn't a picture Zenithfin can open."));
       im.onload = () => {
         const s = Math.min(1, 2560 / im.width), c = document.createElement('canvas');
         c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);

@@ -6,7 +6,7 @@ import { groups } from './core.js';
 const S = () => groups.srv('jellyfin');
 // The server an item came from (lists from every server are tagged with their group)
 const SI = (it) => (it?._g && groups.byId(it._g)?.servers?.jellyfin) || S();
-const CLIENT = desktop ? 'Zenith Desktop' : 'Zenith Web';
+const CLIENT = desktop ? 'Zenithfin Desktop' : 'Zenithfin Web';
 const DEVICE = desktop ? (navigator.userAgentData?.platform || 'Desktop') : 'Browser';
 const authHeader = (token) => `MediaBrowser Client="${CLIENT}", Device="${DEVICE}", DeviceId="${deviceId}", Version="${VERSION}"${token ? `, Token="${token}"` : ''}`;
 const recentRequests = new Map();
