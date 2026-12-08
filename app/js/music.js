@@ -38,13 +38,18 @@ const listCard = (p) => square(p, `${p._z ? 'Zenith · ' : ''}${p.ChildCount ? p
 // Songs are kept by id between pages, so any row can be played from its list
 const known = new Map();
 const keep = (list) => { list.forEach((t) => known.set(t.Id, t)); return list; };
+// Songs as a Spotify-style table: number (play on hover), cover, title and artist, album, liked, length, more
+settings.music.liked = settings.music.liked || []; // liked files on this computer (server songs use Jellyfin's favourites)
+const isLiked = (t) => (t._local ? settings.music.liked.includes(t.Id) : !!t.UserData?.IsFavorite);
+const heart = (t) => `<button class="icon-btn small trk-like${isLiked(t) ? ' on' : ''}" data-like="${esc(t.Id)}" aria-label="${isLiked(t) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}" title="${isLiked(t) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}">${icon('heart')}</button>`;
 function trackRows(list, { album = false, playlist = '' } = {}) {
   keep(list);
   const ids = list.map((t) => t.Id).join(',');
-  return `<div class="trk-list" data-ids="${ids}">${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
-    <span class="trk-n">${album ? t.IndexNumber || i + 1 : `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">`}</span>
-    <span class="trk-t"><b>${esc(t.Name)}</b><small>${esc(album ? (t.Artists || []).filter((a) => a !== t.AlbumArtist).join(', ') : [by(t), t.Album].filter(Boolean).join(' · '))}</small></span>
-    <span class="trk-d">${fmtTime(secs(t))}</span>
+  return `<div class="trk-list tbl${album ? ' album' : ''}" data-ids="${ids}"><div class="trk-head"><span>#</span><span>Title</span>${album ? '' : '<span>Album</span>'}<span></span><span>${icon('clock')}</span><span></span></div>${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
+    <span class="trk-n"><i>${album ? t.IndexNumber || i + 1 : i + 1}</i>${icon('play', 'hov')}</span>
+    <span class="trk-t">${album ? '' : artOf(t, 80) ? `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">` : `<span class="lib-art" style="width:40px;height:40px">${icon('music')}</span>`}<span><b>${esc(t.Name)}</b><small>${t.ArtistItems?.length ? t.ArtistItems.map((a) => `<a href="#/artist/${a.Id}">${esc(a.Name)}</a>`).join(', ') : esc(by(t))}</small></span></span>
+    ${album ? '' : `<span class="trk-al">${t._local ? `<a href="#/lalbum/${encodeURIComponent(albumKey(t._local))}">${esc(t.Album || '')}</a>` : t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album || '')}</a>` : esc(t.Album || '')}</span>`}
+    ${heart(t)}<span class="trk-d">${fmtTime(secs(t))}</span>
     <button class="icon-btn small" data-trk-menu="${t.Id}"${playlist ? ` data-entry="${esc(t.PlaylistItemId || '')}" data-pl="${playlist}"` : ''} aria-label="More">${icon('list')}</button></div>`).join('')}</div>`;
 }
 const head = (kicker, title, sub = '') => `<div class="page-head"><div><span class="kicker">${kicker}</span><h1>${esc(title)}</h1>${sub}</div></div>`;
@@ -392,7 +397,7 @@ function bar() {
   let b = $('#mus-bar'); if (b) return b;
   b = document.createElement('div'); b.id = 'mus-bar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Music player');
   b.innerHTML = `<div class="mb-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek" data-mb-seek><i></i></div>
-    <div class="mb-in"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a>
+    <div class="mb-in"><div class="mb-left"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a><span class="mb-like"></span></div>
     <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
       <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
     <div class="mb-side"><span class="mb-time"></span><a class="icon-btn" href="#/nowplaying" data-mb-lyr aria-label="Lyrics" title="Lyrics">${icon('mic')}</a><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
@@ -404,12 +409,13 @@ function paint(meta = false) {
   b.hidden = !t; document.body.classList.toggle('has-music', !!t); if (!t) return;
   if (meta) {
     const art = artOf(t, 200); b.querySelector('.mb-now img').src = art || ''; b.querySelector('.mb-now img').hidden = !art;
-    b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t);
+    b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t); b.querySelector('.mb-like').innerHTML = heart(t);
     $$('.trk').forEach((r) => r.classList.toggle('on', r.dataset.tid === t.Id));
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.Name, artist: by(t), album: t.Album || '', artwork: art ? [{ src: artOf(t, 512), sizes: '512x512' }] : [] });
   }
   b.querySelector('.mb-play').innerHTML = icon(player.playing ? 'pause' : 'play');
   if (meta && $('#np-view')) paintNow();
+  if (meta) { document.body.classList.toggle('mus-np-on', document.body.classList.contains('mus-mode') && !!t); paintNP(); }
   $$('#np-view [data-mb="play"]').forEach((x) => (x.innerHTML = icon(player.playing ? 'pause' : 'play')));
   $$('#np-view [data-mb="shuffle"]').forEach((x) => x.classList.toggle('on', settings.music.shuffle));
   $$('#np-view [data-mb="repeat"]').forEach((x) => { x.classList.toggle('on', settings.music.repeat !== 'off'); x.querySelector('em').textContent = settings.music.repeat === 'one' ? '1' : ''; });
@@ -490,6 +496,78 @@ document.addEventListener('click', (e) => {
   const l = e.target.closest('#np-view .np-lyrics p[data-at]'); if (l) { seek(+l.dataset.at); return; }
   if (e.target.closest('#np-view [data-lyr]')) { showLyrics = !showLyrics; settings.music.lyrics = showLyrics; save(); paintLyrics(); }
 });
+
+// ── Liked Songs: Jellyfin favourites plus liked files on this computer ──
+async function toggleLike(id) {
+  const t = known.get(id) || (player.now?.Id === id ? player.now : null); if (!t) return;
+  const on = !isLiked(t);
+  if (t._local) { settings.music.liked = on ? [...settings.music.liked, id] : settings.music.liked.filter((x) => x !== id); save(); }
+  else { try { await jf.setFavorite(id, on); t.UserData = { ...(t.UserData || {}), IsFavorite: on }; } catch (x) { toast(x.message, 'err'); return; } }
+  $$(`[data-like="${CSS.escape(id)}"]`).forEach((b) => { b.classList.toggle('on', on); b.title = on ? 'Remove from Liked Songs' : 'Save to Liked Songs'; });
+  toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs', 'ok'); paintSide();
+}
+async function likedList() {
+  const server = jf.ready() ? (await q({ IncludeItemTypes: AUDIO, Filters: 'IsFavorite', SortBy: 'DateCreated', SortOrder: 'Descending', Limit: '2000' }).catch(() => ({ Items: [] }))).Items || [] : [];
+  await library(); const local = settings.music.liked.map((id) => LIB?.entries.find((e) => 'local:' + e.id === id)).filter(Boolean).map(asTrack);
+  return keep([...server, ...local]);
+}
+route('liked', async () => {
+  const list = await likedList(), ids = list.map((t) => t.Id).join(','), total = list.reduce((a, t) => a + secs(t), 0);
+  return `<div class="mus-hero"><div class="mus-cover liked">${icon('heart')}</div><div><span class="kicker">Playlist</span><h1>Liked Songs</h1><p>${plural(list.length, 'song')}${total ? ` · ${fmtTime(total)}` : ''}</p>
+    <div class="acts">${list.length ? `<button class="btn gold" data-play-list="${ids}">${icon('play')} Play</button><button class="btn" data-play-list="${ids}" data-shuf>${icon('shuffle')} Shuffle</button>` : ''}</div></div></div>
+    ${list.length ? trackRows(list) : '<div class="empty"><h2>Songs you like show up here</h2><p>Tap the heart on any song.</p></div>'}`;
+});
+
+// ── Spotify-style layout on music pages: your library on the left, what's playing on the right ──
+const MUSIC_ROUTES = new Set(['music', 'album', 'artist', 'playlist', 'zlist', 'lalbum', 'liked']);
+const inMusic = () => { const n = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; return MUSIC_ROUTES.has(n) || (n === 'local' && /^#\/local\/music/.test(location.hash)); };
+let libFilter = settings.music.libFilter || 'all';
+async function paintSide() {
+  const wide = !document.body.classList.contains('phone') && !document.body.classList.contains('tv');
+  document.body.classList.toggle('mus-mode', wide && inMusic());
+  document.body.classList.toggle('mus-np-on', wide && inMusic() && !!player.now);
+  if (!wide || !inMusic()) return;
+  let side = $('#mus-lib');
+  if (!side) { side = document.createElement('aside'); side.id = 'mus-lib'; document.body.append(side); }
+  const rows = [];
+  const liked = settings.music.liked.length + (jf.ready() ? (await q({ IncludeItemTypes: AUDIO, Filters: 'IsFavorite', Limit: '0' }).catch(() => ({})))?.TotalRecordCount || 0 : 0);
+  rows.push({ f: 'playlists', href: '#/liked', art: `<span class="lib-art liked">${icon('heart')}</span>`, t: 'Liked Songs', s: `Playlist · ${plural(liked, 'song')}` });
+  for (const l of settings.music.lists) rows.push({ f: 'playlists', href: `#/zlist/${l.id}`, art: `<span class="lib-art">${icon('list')}</span>`, t: l.name, s: `Playlist · ${plural(l.items.length, 'song')}` });
+  if (jf.ready()) for (const p of (playlistCache || (await playlists().catch(() => [])))) rows.push({ f: 'playlists', href: `#/playlist/${p.Id}`, art: artOf(p, 96) ? `<img class="lib-art" src="${esc(artOf(p, 96))}" alt="">` : `<span class="lib-art">${icon('list')}</span>`, t: p.Name, s: 'Playlist · Jellyfin' });
+  if (desktop?.libraryGet) { await library(); const n = (LIB?.entries || []).filter((e) => e.kind === 'audio').length; if (n) rows.push({ f: 'local', href: '#/local/music', art: `<span class="lib-art local">${icon('stack')}</span>`, t: 'Local Files', s: `On this computer · ${plural(n, 'song')}` });
+    for (const a of localAlbums().slice(0, 40)) rows.push({ f: 'albums', href: `#/lalbum/${encodeURIComponent(a.key)}`, art: artLocal(a.first) ? `<img class="lib-art" src="${esc(artLocal(a.first))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`, t: a.name, s: `Album · ${a.artist || ''}` }); }
+  if (jf.ready()) { const al = (await albums({ SortBy: 'DatePlayed,DateCreated', SortOrder: 'Descending', Limit: '30' }).catch(() => ({ Items: [] }))).Items || []; for (const a of al) rows.push({ f: 'albums', href: `#/album/${a.Id}`, art: artOf(a, 96) ? `<img class="lib-art" src="${esc(artOf(a, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`, t: a.Name, s: `Album · ${a.AlbumArtist || ''}` }); }
+  const here = location.hash.split('?')[0];
+  side.innerHTML = `<div class="lib-head"><b>Your Library</b><button class="btn small" data-mus-newpl>${icon('plus')} Create</button></div>
+    <div class="lib-chips">${[['all', 'All'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['local', 'Local']].map(([k, l]) => `<button class="chip${k === libFilter ? ' on' : ''}" data-libf="${k}">${l}</button>`).join('')}</div>
+    <div class="lib-list">${rows.filter((r) => libFilter === 'all' || r.f === libFilter || (libFilter === 'local' && r.href.startsWith('#/lalbum'))).map((r) => `<a class="lib-row${r.href === here ? ' on' : ''}" href="${r.href}">${r.art}<span><b>${esc(r.t)}</b><small>${esc(r.s)}</small></span></a>`).join('')}</div>`;
+  paintNP();
+}
+function paintNP() {
+  let np = $('#mus-np'); const t = player.now;
+  if (!document.body.classList.contains('mus-np-on') || !t) { np?.remove(); return; }
+  if (!np) { np = document.createElement('aside'); np.id = 'mus-np'; document.body.append(np); }
+  if (np.dataset.for !== t.Id) {
+    np.dataset.for = t.Id; const art = artOf(t, 600);
+    np.innerHTML = `<b class="np-h">${esc(t.Album || 'Now playing')}</b>${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
+      <div class="np-row"><span><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span>${heart(t)}</div>
+      <a class="np-lyr" href="#/nowplaying" hidden><b>Lyrics</b><div></div></a><div class="np-up"></div>`;
+    lyricsOf(t).then((l) => { if (np.dataset.for !== t.Id || !l) return; np.querySelector('.np-lyr').hidden = false; np.dataset.lyr = 1; sideLyr(); });
+  }
+  const up = player.order.slice(player.pos + 1, player.pos + 4).map((qi) => player.queue[qi]).filter(Boolean);
+  np.querySelector('.np-up').innerHTML = up.length ? `<b class="np-h">Next in queue</b>${up.map((u, i) => `<div class="lib-row" data-qpos="${player.pos + 1 + i}">${artOf(u, 96) ? `<img class="lib-art" src="${esc(artOf(u, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`}<span><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span></div>`).join('')}` : '';
+}
+// The lyrics preview on the right shows the current line and the two after it
+function sideLyr() {
+  const np = $('#mus-np'); if (!np?.dataset.lyr || !player.now) return;
+  const lines = LYR.get(player.now.Id); if (!lines) return;
+  const p = position(); let i = 0; if (lines.some((l) => l.t != null)) { i = -1; lines.forEach((l, k) => { if (l.t != null && l.t <= p + 0.25) i = k; }); i = Math.max(0, i); }
+  np.querySelector('.np-lyr div').innerHTML = lines.slice(i, i + 3).map((l, k) => `<p${k === 0 ? ' class="on"' : ''}>${esc(l.text) || '♪'}</p>`).join('');
+}
+setInterval(() => { if (player.playing) sideLyr(); }, 500);
+addEventListener('hashchange', () => setTimeout(paintSide, 0));
+document.addEventListener('click', (e) => { const f = e.target.closest('[data-libf]'); if (f) { libFilter = f.dataset.libf; settings.music.libFilter = libFilter; save(); paintSide(); } const qp = e.target.closest('#mus-np [data-qpos]'); if (qp) playAt(+qp.dataset.qpos); });
+setTimeout(paintSide, 500);
 
 // ── Now playing: the full-screen view (phones tap the bar; TVs get here from the Music page) ──
 const ctl = () => `<div class="np-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
@@ -607,6 +685,8 @@ document.addEventListener('click', async (e) => {
   const mb = e.target.closest('[data-mb]');
   if (mb) { const a = mb.dataset.mb; if (a === 'play') toggle(); else if (a === 'prev') skip(-1); else if (a === 'next') skip(1); else if (a === 'shuffle') setShuffle(!settings.music.shuffle); else if (a === 'repeat') { settings.music.repeat = { off: 'all', all: 'one', one: 'off' }[settings.music.repeat]; save(); paint(); if (player.next) { try { player.next.src.onended = null; player.next.src.stop(); } catch {} player.next = null; } queueNext(token); } else if (a === 'queue') queueDialog(); else if (a === 'close') { stop(); player.now = null; player.queue = []; player.order = []; paint(); } return; }
   const menu = e.target.closest('[data-trk-menu]'); if (menu) { trackMenu(menu); return; }
+  const lk = e.target.closest('[data-like]'); if (lk) { toggleLike(lk.dataset.like); return; }
+  if (e.target.closest('.trk a')) return; // album and artist links inside a row just go there
   const row = e.target.closest('.trk[data-tid]'); if (row && !row.closest('dialog')) { const ids = row.closest('[data-ids]').dataset.ids.split(','); setQueue(ids.map((x) => known.get(x)), +row.dataset.i, false); return; }
   const pl = e.target.closest('[data-play-list]'); if (pl) { const ids = pl.dataset.playList.split(','), all = ids.map((x) => known.get(x)); setQueue(all, 0, 'shuf' in pl.dataset); return; }
   const ar = e.target.closest('[data-play-artist]'); if (ar) { const r = await q({ ArtistIds: ar.dataset.playArtist, IncludeItemTypes: AUDIO, SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: '1000' }); setQueue(keep(r.Items || []), 0, 'shuf' in ar.dataset); return; }
