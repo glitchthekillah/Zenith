@@ -408,7 +408,7 @@ function bar() {
     <div class="mb-in"><div class="mb-left"><a class="mb-now" href="#/nowplaying" data-mb-album><img alt=""><span><b></b><small></small></span></a><span class="mb-like"></span></div>
     <div class="mb-ctl"><button class="icon-btn" data-mb="shuffle" aria-label="Shuffle">${icon('shuffle')}</button><button class="icon-btn" data-mb="prev" aria-label="Previous">${icon('prev')}</button>
       <button class="icon-btn mb-play" data-mb="play" aria-label="Play"></button><button class="icon-btn" data-mb="next" aria-label="Next">${icon('nextep')}</button><button class="icon-btn" data-mb="repeat" aria-label="Repeat">${icon('refresh')}<em></em></button></div>
-    <div class="mb-side"><span class="mb-time"></span><a class="icon-btn" href="#/nowplaying" data-mb-lyr aria-label="Lyrics" title="Lyrics">${icon('mic')}</a><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}"><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
+    <div class="mb-side"><span class="mb-time"></span><a class="icon-btn" href="#/nowplaying" data-mb-lyr aria-label="Lyrics" title="Lyrics">${icon('mic')}</a><button class="icon-btn" data-mb="queue" aria-label="Queue">${icon('list')}</button><span class="vol-wrap"><button class="icon-btn vol-ic" data-mb-mute aria-label="Mute">${icon(settings.music.volume ? 'volume' : 'mute')}</button><input type="range" min="0" max="100" class="mb-vol" aria-label="Volume" value="${Math.round(settings.music.volume * 100)}" style="--v:${Math.round(settings.music.volume * 100)}%"></span><button class="icon-btn" data-mb="close" aria-label="Stop and close">${icon('x')}</button></div></div>`;
   document.body.appendChild(b); return b;
 }
 let seeking = false;
@@ -732,7 +732,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.trk[data-tid],.trk[data-qpos],.trk[data-qman],.q-row')) e.target.click(); });
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-mb-seek]')) { seeking = true; const d = player.cur?.buf.duration || 0, txt = `${fmtTime((e.target.value / 1000) * d)} / ${fmtTime(d)}`; $$('#mus-bar .mb-time,#np-view .np-time').forEach((x) => (x.textContent = txt)); e.target.nextElementSibling && (e.target.nextElementSibling.style.width = `${e.target.value / 10}%`); }
-  if (e.target.matches('.mb-vol')) { settings.music.volume = e.target.value / 100; if (player.gain) player.gain.gain.value = settings.music.volume; }
+  if (e.target.matches('.mb-vol')) setVol(e.target.value / 100, false);
 });
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-mb-seek]')) { seeking = false; seek((e.target.value / 1000) * (player.cur?.buf.duration || 0)); }
@@ -754,3 +754,13 @@ export const musicPlayer = { toggle, get playing() { return player.playing; } };
     const acts = h.querySelector('.acts'); if (acts) { const bar = document.createElement('div'); bar.className = 'mus-bar'; bar.append(acts); h.after(bar); }
   };
   const go = () => { const v = document.getElementById('view'); if (!v) return setTimeout(go, 200); new MutationObserver(band).observe(v, { childList: true }); band(); }; go(); }
+// Volume: the bar fills with the Zenith gradient; the speaker mutes and brings it back
+function setVol(v, saveIt = true) {
+  if (v > 0) settings.music.lastVol = v;
+  settings.music.volume = v; if (player.gain) player.gain.gain.value = v;
+  for (const r of document.querySelectorAll('.mb-vol')) { r.value = Math.round(v * 100); r.style.setProperty('--v', Math.round(v * 100) + '%'); }
+  for (const b of document.querySelectorAll('[data-mb-mute]')) { b.innerHTML = icon(v ? 'volume' : 'mute'); b.setAttribute('aria-label', v ? 'Mute' : 'Unmute'); }
+  if (saveIt) save();
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-mb-mute]')) setVol(settings.music.volume ? 0 : settings.music.lastVol || 0.7); });
+document.addEventListener('wheel', (e) => { if (!e.target.closest('.vol-wrap')) return; e.preventDefault(); setVol(Math.max(0, Math.min(1, Math.round((settings.music.volume - Math.sign(e.deltaY) * 0.05) * 100) / 100))); }, { passive: false });
