@@ -40,7 +40,7 @@ export async function publicInfo(url) { return http(url + '/System/Info/Public')
 export async function signIn(url, username, password) {
   // Other sites (the request site, Seerr) can answer this path with a web page, so check it's really Jellyfin
   const info = await publicInfo(url).catch(() => null);
-  if (!info || typeof info !== 'object' || !info.Id) throw new Error("That address isn't a Jellyfin server. It's a different site, so check you're using your Jellyfin address.");
+  if (!info || typeof info !== 'object' || !(info.Id || info.ServerName)) throw new Error("That address isn't a Jellyfin server. It's a different site, so check you're using your Jellyfin address.");
   const r = await http(url + '/Users/AuthenticateByName', { method: 'POST', headers: { Authorization: authHeader() }, body: { Username: username, Pw: password } }).catch((error) => { if (error.status === 401) error.message = 'Jellyfin did not accept that username or password.'; throw error; });
   settings.servers.jellyfin = { url, token: r.AccessToken, userId: r.User.Id, name: r.User.Name, server: info.ServerName, admin: !!r.User.Policy?.IsAdministrator, serverId: info.Id };
   save();
