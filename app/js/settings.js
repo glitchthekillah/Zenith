@@ -150,7 +150,7 @@ async function probe(k, x) {
   if (k !== 'ask' && r.status >= 400) return { level: 'down', text: `Not working · ${host} answered ${r.status}` };
   // Up, but is the sign-in still good?
   if (k === 'jellyfin' && x.token) {
-    const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { 'X-Emby-Token': x.token } }).catch(() => null), wait(8000)]);
+    const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { Authorization: `MediaBrowser Token="${x.token}"` } }).catch(() => null), wait(8000)]);
     if (me?.status === 401) return { level: 'slow', text: 'Sign-in expired · sign out and in again' };
   }
   return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
@@ -381,6 +381,8 @@ route('settings', async (sub) => {
       ${group('Video', `<div class="set-row"><div><b>Direct play only</b><small>Original file and quality. No server transcoding or remuxing. Unsupported formats show an explanation.</small></div></div>
       ${desktop && /Win/i.test(navigator.platform) ? sw('playback.nativeAudio', 'Windows app audio', 'Plays decoded audio through Zenithfin so Discord can capture sound when sharing this app window. Changes apply to the next playback.') : ''}
       ${sw('playback.autoplayNext', 'Play the next episode automatically')}
+      ${sw('playback.skipCredits', 'Skip the credits', 'When the server marks the credits, the next episode starts 10 seconds in.')}
+      ${sw('playback.rememberTracks', 'Remember audio and subtitles per show', 'Pick a track once and every episode of that show uses it.')}
       ${['skipBack', 'skipFwd'].map((k) => `<label class="set-row"><div><b>${k === 'skipBack' ? 'Skip back' : 'Skip forward'}</b><small>Seconds jumped by the ${k === 'skipBack' ? 'back' : 'forward'} button and arrow key</small></div><span class="range-row"><input type="range" min="1" max="60" step="1" value="${p[k] ?? 10}" data-num="playback.${k}"><output>${p[k] ?? 10}s</output></span></label>`).join('')}
       ${sw('playback.skipIntro', 'Skip intros automatically', 'Needs intro markers on the server (Jellyfin 10.10 or the Intro Skipper plugin).')}`)}
 `)}

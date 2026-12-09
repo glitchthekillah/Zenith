@@ -89,6 +89,13 @@ export async function play(item, { start, queue = [] } = {}) {
     else if (pre.sub.startsWith('lang:')) { const l = pre.sub.slice(5); const m = tr.subs.filter((x) => x.lang === l && !x.forced); S.sub = (m.find((x) => x.textBased) || m[0])?.index ?? S.sub; }
     else if (tr.subs.some((x) => String(x.index) === pre.sub)) S.sub = Number(pre.sub);
   }
+  // The tracks you last picked for this show win over the defaults (picks made on the info page win over both)
+  const memo = settings.playback.rememberTracks !== false && full.SeriesId && settings.playback.showTracks?.[gid + ':' + full.SeriesId];
+  if (memo && !(pre && pre.group === gid && (pre.for === full.Id || pre.for === full.SeriesId))) {
+    const a = memo.audio && tr.audio.find((x) => x.lang === memo.audio); if (a) S.audio = a.index;
+    if (memo.sub === 'off') S.sub = null;
+    else if (memo.sub) { const [l, f] = memo.sub.split(':'); const m = tr.subs.filter((x) => x.lang === l && !!x.forced === (f === 'forced')); const pick = m.find((x) => x.textBased) || m[0]; if (pick) S.sub = pick.index; }
+  }
   if (jf.linuxStream() && S.sub != null && !tr.subs.find((x) => x.index === S.sub)?.textBased) S.sub = null;
   S.subTextOk = S.sub == null || !!tr.subs.find((x) => x.index === S.sub)?.textBased;
   S.forceTranscode = false; S.nativeHls = false;
@@ -392,7 +399,11 @@ function tick() {
   // Countdown to the next episode while the card is up
   const card = S.nextShown && $('.pl-next', root());
   if (card && d) {
-    const left = Math.max(0, Math.ceil(d - p)), span = Math.max(1, d - (S.nextFrom ?? d - 30));
+    // At the credits the countdown is 10 seconds, then the next episode starts and the credits are skipped
+    const skipCr = credits && settings.playback.skipCredits !== false && settings.playback.autoplayNext && S.nextFrom >= credits.start - 1;
+    const end = skipCr ? Math.min(d, S.nextFrom + 10) : d;
+    if (skipCr && p >= end && !S.advanced && !S.v.paused) { S.advanced = true; return ended(); }
+    const left = Math.max(0, Math.ceil(end - p)), span = Math.max(1, end - (S.nextFrom ?? d - 30));
     const c = $('[data-next-count]', card); if (c) c.textContent = left ? `starts in ${left}s` : 'starting';
     const bar = $('.pl-next-bar i', card); if (bar) bar.style.transform = `scaleX(${Math.min(1, (p - (S.nextFrom ?? p)) / span)})`;
   }
@@ -624,6 +635,12 @@ function phoneTap(e) {
   }, side ? 320 : 0);
 }
 
+function keepTracks() {
+  const it = S?.item; if (!it?.SeriesId || settings.playback.rememberTracks === false || !S.pb) return;
+  const a = S.pb.audio.find((x) => x.index === S.audio), t = S.pb.subtitles.find((x) => x.index === S.sub);
+  (settings.playback.showTracks ||= {})[S.g + ':' + it.SeriesId] = { audio: a?.lang || '', sub: S.sub == null ? 'off' : t?.lang ? t.lang + (t.forced ? ':forced' : '') : '' };
+  save();
+}
 async function onClick(e) {
   if (!S) return;
   const b = e.target.closest('button');
@@ -657,14 +674,14 @@ async function onClick(e) {
   if (b.dataset.sub != null) {
     const idx = b.dataset.sub === 'off' ? null : Number(b.dataset.sub);
     const s = S.pb.subtitles.find((x) => x.index === idx);
-    S.sub = idx; S.menu = null; $('.pl-menu', root())?.remove();
+    S.sub = idx; S.menu = null; $('.pl-menu', root())?.remove(); keepTracks();
     if (S.native) { applySubtitles(); paintButtons(); return; }
     if (s && !s.textBased) { S.subTextOk = false; return load(pos()); } // picture subtitles: the server draws them in
     if (S.pb.hls && S.subTextOk === false) { S.subTextOk = true; return load(pos()); }
     applySubtitles(); paintButtons(); return;
   }
   if (b.dataset.audio != null) {
-    S.audio = Number(b.dataset.audio); S.menu = null; $('.pl-menu', root())?.remove();
+    S.audio = Number(b.dataset.audio); S.menu = null; $('.pl-menu', root())?.remove(); keepTracks();
     if (S.native) { await pickNativeAudio(); paintButtons(); return; }
     // Original file and the player can switch tracks itself: instant, no server work
     if (!S.pb.hls && canSwitchAudio && S.v.audioTracks?.length > 1) { pickFileAudio(); paintButtons(); return; }
