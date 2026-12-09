@@ -273,7 +273,7 @@ async function signIn(email, password, opts) {
   const r = await call(null, '/login', { method: 'POST', body: { email, auth: k.auth, device: device() } });
   let vault;
   try { vault = await open(k.key, r.wrapped); } catch { throw new Error("Signed in, but this account's data couldn't be unlocked."); }
-  return attach({ email: email.trim().toLowerCase(), token: r.token, sessionId: r.sessionId, vaultKey: b64(vault), version: 0, prints: {}, removed: [], ids: {} }, opts);
+  return attach({ email: (r.email || email).trim().toLowerCase(), token: r.token, sessionId: r.sessionId, vaultKey: b64(vault), version: 0, prints: {}, removed: [], ids: {} }, opts);
 }
 async function recover(email, code, password) {
   if (password.length < 8) throw new Error('Use at least 8 characters for the new password.');
@@ -283,7 +283,7 @@ async function recover(email, code, password) {
   const vault = await open(rk.key, first.recoveryWrapped);
   const salt = b64(rand(16)), k = await derive(password, salt);
   const r = await call(null, '/recover', { method: 'POST', body: { email, recoveryAuth: rk.auth, salt, auth: k.auth, wrapped: await seal(k.key, vault), device: device() } });
-  return attach({ email: email.trim().toLowerCase(), token: r.token, sessionId: r.sessionId, vaultKey: b64(vault), version: 0, prints: {}, removed: [], ids: {} });
+  return attach({ email: (r.email || email).trim().toLowerCase(), token: r.token, sessionId: r.sessionId, vaultKey: b64(vault), version: 0, prints: {}, removed: [], ids: {} });
 }
 async function changePassword(acc, cur, next) {
   if (next.length < 8) throw new Error('Use at least 8 characters for the new password.');
@@ -411,10 +411,12 @@ const finish = (message) => { toast(message, 'ok'); setTimeout(() => location.re
 export function accountDialog(mode = 'in', { add = false } = {}) {
   const tv = document.body.classList.contains('tv');
   const email = `<label class="lab">Email<div class="field">${icon('user')}<input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></div></label>`;
+  // Signing in takes your email or your username
+  const who = `<label class="lab">Email or username<div class="field">${icon('user')}<input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div></label>`;
   const pass = (name = 'password', label = 'Password', auto = 'current-password') => `<label class="lab">${label}<div class="field">${icon('lock')}<input name="${name}" type="password" autocomplete="${auto}" required minlength="${name === 'password' && mode === 'in' ? 1 : 8}"></div></label>`;
   const intro = add ? "Adds this account's profiles to this device, with their servers already set up." : 'Links this profile to your account, so it shows up on your other devices.';
   const forms = {
-    in: `<h2>${add ? 'Add profiles from an account' : 'Sign in to Zenith'}</h2><p class="hint">${intro}</p><form data-acc="in" style="display:grid;gap:12px">${email}${pass()}<p class="err"></p><button class="btn gold big">Sign in</button></form>
+    in: `<h2>${add ? 'Add profiles from an account' : 'Sign in to Zenith'}</h2><p class="hint">${intro}</p><form data-acc="in" style="display:grid;gap:12px">${who}${pass()}<p class="err"></p><button class="btn gold big">Sign in</button></form>
       <div class="acc-links">${tv ? '<button class="btn" data-acc-open="tv">Sign in with your phone instead</button>' : ''}${add ? '' : '<button class="btn" data-acc-open="up">Create an account</button>'}<button class="btn" data-acc-open="recover">Forgot password</button></div>`,
     up: `<h2>Create a Zenith account</h2><p class="hint">Free. This profile joins the account. Your server sign-ins are encrypted on this device with your password before they're saved, so not even Zenith can read them.</p><form data-acc="up" style="display:grid;gap:12px">${email}${pass('password', 'Password (8 or more characters)', 'new-password')}<p class="err"></p><button class="btn gold big">Create account</button></form><div class="acc-links"><button class="btn" data-acc-open="in">I already have an account</button></div>`,
     recover: `<h2>Reset your password</h2><p class="hint">Use the recovery code you saved when you made the account.</p><form data-acc="recover" style="display:grid;gap:12px">${email}<label class="lab">Recovery code<div class="field">${icon('lock')}<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div></label>${pass('password', 'New password', 'new-password')}<p class="err"></p><button class="btn gold big">Reset password</button></form>`,
