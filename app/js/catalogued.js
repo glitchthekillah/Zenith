@@ -217,16 +217,19 @@ new MutationObserver(() => { const b = $('.cat-rate[data-cat-key]:not([data-pain
 async function track(it) {
   if (!ready() || !settings.catalogued.track) return;
   try {
-    if (it.Type === 'Movie' && keyOf(it)) { await call(`/entry/${encodeURIComponent(keyOf(it))}`, { method: 'PUT', body: { status: 'Completed', progress: 1 } }); return; }
+    if (it.Type === 'Movie' && keyOf(it)) { await call(`/entry/${encodeURIComponent(keyOf(it))}`, { method: 'PUT', body: { status: 'Completed', progress: 1 } }); return askRating(keyOf(it), it.Name, 'Movie'); }
     if (it.Type !== 'Episode' || !it.SeriesId || !(it.ParentIndexNumber > 0) || !it.IndexNumber) return;
     const series = await jf.item(it.SeriesId); const key = keyOf(series); if (!key) return;
     const d = await call(`/media/${encodeURIComponent(key)}`);
     const ss = (d.media?.seasons || []).filter((x) => x.n > 0), abs = ss.filter((x) => x.n < it.ParentIndexNumber).reduce((a, x) => a + x.eps, 0) + it.IndexNumber;
     const cur = d.mine?.entry?.progress || 0, total = d.media?.total || 0;
     if (abs > cur) await call(`/entry/${encodeURIComponent(key)}`, { method: 'PUT', body: { status: total && abs >= total ? 'Completed' : 'Watching', progress: abs } });
-  } catch {}
+    if (total && abs >= total) askRating(key, series.Name, 'TV');
+  } catch { toast("Couldn't mark that watched on Catalogued. It'll need marking by hand.", 'err'); }
 }
 window.zenithCatTrack = track;
+// Just finished: ask for a rating while it's fresh (the player has closed by now)
+function askRating(key, title, ty) { setTimeout(() => rateDialog(key, title, ty).catch(() => {}), 600); }
 
 document.addEventListener('click', async (e) => {
   const rate = e.target.closest('[data-cat-rate]');
