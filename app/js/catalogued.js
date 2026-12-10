@@ -29,14 +29,14 @@ let LIST = null; const ZF = {};
 let MINE = null, mineAt = 0, mineBusy = null;
 async function mine() {
   if (MINE && Date.now() - mineAt < 120e3) return MINE;
-  if (!mineBusy) mineBusy = (async () => { const m = await me(); if (!m) return new Map(); const u = await call(`/u/${encodeURIComponent(m.handle)}`).catch(() => ({ items: [] })); MINE = new Map((u.items || []).filter((i) => i.score != null).map((i) => [i.key, +i.score])); mineAt = Date.now(); return MINE; })().finally(() => { mineBusy = null; });
+  if (!mineBusy) mineBusy = (async () => { const m = await me(); if (!m) return new Map(); const sc = await call(`/myscores${MINE === false ? '?fresh=1' : ''}`).catch(() => ({})); MINE = new Map(Object.entries(sc || {}).filter(([, v]) => v?.score != null).map(([k, v]) => [k, { v: +v.score, part: !!v.partial }])); mineAt = Date.now(); return MINE; })().finally(() => { mineBusy = null; });
   return mineBusy;
 }
 export async function decorateRatings() {
   if (!ready() || settings.app.catBadges === false) return;
   const cards = document.querySelectorAll('.card[data-ck]:not([data-cr])'); if (!cards.length) return;
   const map = await mine().catch(() => null); if (!map) return;
-  cards.forEach((c) => { c.dataset.cr = '1'; const v = map.get(c.dataset.ck); const art = c.querySelector('.art'); if (v == null || !art) return; art.insertAdjacentHTML('beforeend', `<span class="cat-you" title="Your rating on Catalogued"><small>You rated</small><b>${v.toFixed(1)}</b>${starRow(v)}</span>`); });
+  cards.forEach((c) => { c.dataset.cr = '1'; const x = map.get(c.dataset.ck); const art = c.querySelector('.art'); if (!x || !art) return; const v = x.v; art.insertAdjacentHTML('beforeend', `<span class="cat-you${x.part ? ' part' : ''}" title="${x.part ? 'Your rating so far: not every season is rated yet' : 'Your rating on Catalogued'}"><small>${x.part ? 'Rated so far' : 'You rated'}</small><b>${v.toFixed(1)}</b>${starRow(v)}</span>`); });
 }
 { let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(decorateRatings, 250); }).observe(document.documentElement, { childList: true, subtree: true }); } // the profile, kept while you move between tabs
 
@@ -180,7 +180,7 @@ export async function rateDialog(key, title, ty, unitLabel = '') {
   const seasons = !unit && mk.startsWith('tmdb-tv') ? (m.seasons || []).filter((x) => x.n > 0) : [];
   const sc0 = r ? +r.score : 0, bg = m.banner || m.cover || '';
   const dlg = modal(`<form class="czed">
-    <div class="czed-head${blurMature(m) ? ' cz-mature' : ''}">${blurMature(m) ? VEIL : ''}${bg ? `<div class="czed-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}${m.cover ? `<img class="czed-cv" src="${esc(m.cover)}" alt="">` : ''}
+    <div class="czed-head${blurMature(m) ? ' cz-mature' : ''}">${blurMature(m) ? VEIL : ''}${bg ? `<div class="czed-bg${m.banner ? ' sharp' : ''}" style="background-image:url('${esc(bg)}')"></div>` : ''}${m.cover ? `<img class="czed-cv" src="${esc(m.cover)}" alt="">` : ''}
       <div class="czed-t"><small>${esc([m.yr, T].filter(Boolean).join(' · '))}</small><h2>${esc(unitLabel || m.t || title)}</h2></div>
       <button type="button" class="czed-fav${e.fav ? ' on' : ''}" aria-label="Favourite" title="Favourite">${icon('heart')}</button></div>
     <div class="czed-body">
@@ -211,7 +211,7 @@ export async function rateDialog(key, title, ty, unitLabel = '') {
         if (!f.none?.checked) await call('/rating', { method: 'PUT', body: { key, score: +f.sc.value, note: f.note.value.trim(), spoiler: f.sp.checked, private: f.pv.checked, label: unit ? unitLabel : '' } });
         else if (r) await call(`/rating?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
       }
-      dlg.close(); LIST = null; MINE = null; toast('Saved to Catalogued', 'ok'); paintRateButtons(); document.querySelectorAll('.card[data-cr]').forEach((c) => { c.removeAttribute('data-cr'); c.querySelector('.cat-you')?.remove(); }); decorateRatings();
+      dlg.close(); LIST = null; MINE = false; toast('Saved to Catalogued', 'ok'); paintRateButtons(); document.querySelectorAll('.card[data-cr]').forEach((c) => { c.removeAttribute('data-cr'); c.querySelector('.cat-you')?.remove(); }); decorateRatings();
     } catch (x) { toast(x.message, 'err'); b.disabled = false; }
   };
 }
