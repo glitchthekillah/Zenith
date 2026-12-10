@@ -1844,12 +1844,12 @@ body.lowfx .hero-slide:not([hidden]) img{animation:heroin .8s ease both}
 @keyframes ctxIn{from{opacity:0;transform:scale(.96)}}
 @media (prefers-reduced-motion:reduce){.ctx{animation:none}}
 
-/* Your Catalogued rating on posters */
-.cat-you{position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:10px;background:rgba(10,8,16,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);color:#fff;font:600 12px var(--disp,inherit);pointer-events:none}
-.cat-you small{font-size:10px;font-weight:500;color:#cfc9dc}
-.cat-you b{color:var(--amber)}
-.cat-you .cz-stars{transform:scale(.8);transform-origin:left center;margin-right:-10px}
-
+/* Your Catalogued rating on posters: compact, always inside the poster */
+.cat-you{position:absolute;left:8px;top:8px;z-index:2;max-width:calc(100% - 52px);display:grid;grid-template-columns:auto auto;align-items:center;column-gap:5px;padding:5px 8px 6px;border-radius:10px;background:rgba(10,8,16,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);color:#fff;pointer-events:none;line-height:1}
+.cat-you small{grid-column:1/-1;margin-bottom:3px;font:500 9.5px var(--disp,inherit);letter-spacing:.04em;text-transform:uppercase;color:#cfc9dc}
+.cat-you b{font:700 13px var(--disp,inherit);color:var(--amber)}
+.cat-you .cz-stars svg{width:10px;height:10px}
+.cat-you .cz-stars>span{gap:1px}
 /* Rate button once you've rated: score in its colour, stars, a glowing edge in the same colour */
 .cat-rate.scored{--tc:var(--amber);gap:10px;border:1px solid transparent;background:linear-gradient(rgba(16,13,24,.82),rgba(16,13,24,.82)) padding-box,linear-gradient(120deg,var(--tc),rgba(255,255,255,.08) 70%) border-box;box-shadow:0 10px 30px -14px var(--tc)}
 .cat-rate.scored[data-tone=hi]{--tc:#5ee39a}.cat-rate.scored[data-tone=mid]{--tc:#ffd36b}.cat-rate.scored[data-tone=lo]{--tc:#ffb547}.cat-rate.scored[data-tone=bad]{--tc:#ff6b7a}
