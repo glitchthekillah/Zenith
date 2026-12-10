@@ -167,6 +167,10 @@ function build() {
     S.hasPlayed = true;
     S.playingEpoch = S.loadEpoch;
     spin(false); paintPlay();
+    // Android TV WebViews can leave the video white until something repaints (a key press did it). Nudge the layer.
+    if (/Android/i.test(navigator.userAgent)) [60, 400, 1200].forEach((t) => setTimeout(() => {
+      if (S?.v !== v) return; v.style.opacity = '0.99'; requestAnimationFrame(() => requestAnimationFrame(() => { v.style.opacity = ''; }));
+    }, t));
   });
   v.addEventListener('canplay', () => spin(false));
   v.addEventListener('pause', () => { paintPlay(); report(true); discord(); });
