@@ -54,7 +54,7 @@ function localPlayback(e) {
   return { url, hls: false, method: 'DirectPlay', source: { Id: e.id, Container: (e.path.split('.').pop() || '').toLowerCase(), MediaStreams: [] }, playSessionId: '', subtitles, audio: [], video: null, defaultAudio: undefined, defaultSub: -1 };
 }
 function saveLocal(it, at) {
-  const r = settings.localResume || (settings.localResume = {}), d = (it.RunTimeTicks || 0) / 1e7;
+  const r = settings.localResume || (settings.localResume = {}), d = (it.RunTimeTicks || 0) / 1e7 || (S?.item === it && isFinite(S.v?.duration) ? S.v.duration : 0);
   // Near the end counts as watched: start from the top next time
   if (d && at > d - Math.min(60, d * 0.1)) { delete r[it._local.id]; if (!it._sent) { it._sent = true; window.zenithLocalWatched?.(it._local); } }
   else if (!at) delete r[it._local.id]; else r[it._local.id] = Math.floor(at);
@@ -309,7 +309,7 @@ async function load(at = 0) {
     } else { v.src = pb.url; v.addEventListener('loadedmetadata', () => { if (at && S?.item.RunTimeTicks && v.duration > S.item.RunTimeTicks / 1e7 - at + 30) { S.offset = 0; v.currentTime = at; applySubtitles(); } }, { once: true }); } // Safari plays HLS natively
   } else {
     v.src = pb.stream ? pb.url + (at || 0).toFixed(1) : pb.url;
-    v.addEventListener('loadedmetadata', () => { if (at && !pb.stream) v.currentTime = at; pickFileAudio(); }, { once: true });
+    v.addEventListener('loadedmetadata', () => { if (at && !pb.stream && !(S.item._local && isFinite(v.duration) && at > v.duration - Math.min(10, v.duration * 0.05))) v.currentTime = at; pickFileAudio(); }, { once: true });
   }
   S.audioOut = attachNativeAudio(v, desktop, S.nativeAudioWanted);
   v.play().catch(() => paintPlay());
@@ -578,7 +578,7 @@ function discord() {
 function ended() {
   report(true);
   if (sleep.mode === 'end') { sleep.mode = ''; return close(); }
-  if (!(S.queue[0] && settings.playback.autoplayNext)) return close();
+  if (!(S.queue[0] && settings.playback.autoplayNext)) { paintPlay(); wake(); return; }
   if (++autoChain > STILL_AFTER) return stillWatching();
   nextEpisode();
 }
