@@ -735,6 +735,25 @@ async function fail(e) {
   const resume = $('.pl-resume', el); if (resume) resume.hidden = true;
   el.insertAdjacentHTML('beforeend', `<div data-air-video-controls class="pl-error"><div><h3>Playback problem</h3><p>${esc(details.message)}</p><div class="acts" style="justify-content:center"><button class="btn gold" data-p="retry">Try again</button><button class="btn" data-p="close">Close</button></div></div></div>`);
   $('[data-p=retry]', el).onclick = () => { $('.pl-error', el).remove(); load(pos()); };
+  // Report button: the full picture of what was tried and what failed (no file names or paths)
+  if (window.ZenithReport?.send) {
+    $('.pl-error .acts', el)?.insertAdjacentHTML('beforeend', '<button class="btn" data-p="report">Report this problem</button>');
+    const rb = $('[data-p=report]', el);
+    if (rb) rb.onclick = async () => {
+      rb.disabled = true; rb.textContent = 'Sending...';
+      const v = S?.v, me = v?.error, pb = S?.pb, it = S?.item, src = pb?.source || it?.MediaSources?.[0];
+      const streams = (src?.MediaStreams || []).filter((s) => s.Type === 'Video' || s.Type === 'Audio').map((s) => ({ type: s.Type, codec: s.Codec, profile: s.Profile, bits: s.BitDepth, range: s.VideoRange, channels: s.Channels, w: s.Width, h: s.Height }));
+      const ext = it?._local ? (it._local.path || '').split('.').pop().toLowerCase() : '';
+      const can = (t) => { try { return document.createElement('video').canPlayType(t) || 'no'; } catch { return '?'; } };
+      const extra = { where: it?._local ? 'local file' : 'server', type: it?.Type, ext, container: src?.Container, streams, error: { code: e?.code ?? me?.code, message: String(e?.message || me?.message || '').slice(0, 400) },
+        video: v ? { networkState: v.networkState, readyState: v.readyState, currentTime: v.currentTime, duration: v.duration } : null,
+        playback: pb ? { method: pb.method, hls: !!pb.hls, stream: !!pb.stream, offset: S?.offset || 0, useStream: !!S?.useStream } : null,
+        convert: it?._local ? { tried: !!it._local._convert, info: it._local._convert || null } : null, native: !!desktop?.nativeVideo, linuxStream: !!desktop?.linuxStream,
+        platform: native?.platform, appVersion: native?.version, canPlay: { mp4h264: can('video/mp4; codecs="avc1.640028"'), hevc: can('video/mp4; codecs="hvc1.1.6.L93.B0"'), mkv: can('video/x-matroska'), ac3: can('audio/mp4; codecs="ac-3"'), eac3: can('audio/mp4; codecs="ec-3"') } };
+      const ok = await window.ZenithReport.send(new Error(`Playback problem: ${details.message}`), { kind: 'playback', extra });
+      rb.textContent = ok ? 'Report sent' : 'Report this problem'; rb.disabled = ok;
+    };
+  }
   // A file on this computer in a format the built-in player can't decode: offer the system's player
   if (S.item._local && desktop?.libraryOpen) {
     $('.pl-error .acts', el)?.insertAdjacentHTML('beforeend', '<button class="btn" data-p="sysopen">Open in your video player</button>');

@@ -70,6 +70,8 @@
       open = false;
     } catch {}
   }
+  // The user asked for it (a Report button): send now, no prompt, and say whether it went through
+  async function send(err, opt = {}) { try { const ok = await post(await build(err, opt)); toast(ok ? 'Report sent. Thank you.' : "Couldn't send the report right now."); return ok; } catch { toast("Couldn't send the report right now."); return false; } }
   function install(c) {
     cfg = { ...cfg, ...c };
     // Plain errors and broken promises; ignore noise from browser extensions and cross-origin scripts
@@ -80,5 +82,5 @@
     try { const prev = JSON.parse(localStorage.getItem(mk) || 'null'); if (prev && !c.noCrashCheck) setTimeout(() => report(new Error(`${cfg.app} closed unexpectedly`), { kind: 'crash', extra: { lastRun: prev, ...(c.crashExtra || {}) } }), 2500); localStorage.setItem(mk, JSON.stringify({ v: cfg.version, at: Date.now() })); } catch {}
     addEventListener('pagehide', () => { try { localStorage.removeItem(mk); } catch {} });
   }
-  window.ZenithReport = { install, report, settings: { get always() { return !!st.always; }, set always(v) { st.always = !!v; save(); }, get never() { return !!st.never; }, set never(v) { st.never = !!v; save(); } } };
+  window.ZenithReport = { install, report, send, settings: { get always() { return !!st.always; }, set always(v) { st.always = !!v; save(); }, get never() { return !!st.never; }, set never(v) { st.never = !!v; save(); } } };
 })();
