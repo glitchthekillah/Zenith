@@ -160,6 +160,26 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
   float v=smoothstep(1.3,.25,length(uv-V));col=mix(cI,col,v);
   gl_FragColor=vec4(col,1.);
 }`,
+    // Snowfall: slow grey-blue winter clouds, and snow drifting down in three depths (near flakes bigger, faster, blurrier)
+    snow: `void main(){
+  vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;float T=t;
+  vec3 deep=mix(vec3(.05,.07,.11),cI,.35),cloud=vec3(.36,.42,.52),pale=vec3(.62,.69,.80);
+  vec2 q=p*1.3+o;float W=T*.012;
+  float f=fbm(q+vec2(W,0.)+.8*vec2(fbm(q*1.6+vec2(W*1.7,2.)),fbm(q*1.6-vec2(W,5.))));
+  vec3 col=mix(deep,cloud,smoothstep(.3,.85,f)*.8);
+  col=mix(col,pale,smoothstep(.62,1.,fbm(q*2.2+vec2(-W*1.4,7.)))*.32);
+  col=mix(col,deep*.8,smoothstep(.1,-.9,p.y)*.5);
+  for(int l=0;l<3;l++){float fl=float(l);float sc=16.-fl*5.;
+    vec2 g=p*sc+o*3.+m*(.15+fl*.25);g.y+=T*(.32+fl*.2);g.x+=sin(g.y*.45+fl*2.3+T*.35)*.55+T*.05*(fl-1.);
+    vec2 id=floor(g);vec2 fr=fract(g)-.5;float s=h(id+fl*19.);
+    vec2 off=(vec2(h(id+2.7),h(id+8.3))-.5)*.65;
+    float rad=.05+fl*.045+h(id+4.4)*.04;
+    float flake=step(.62-fl*.12,s)*smoothstep(rad,rad*(.25-fl*.05),length(fr-off));
+    col+=vec3(.92,.95,1.)*flake*(.55+fl*.22)*(1.-lm*.6);
+  }
+  float v=smoothstep(1.35,.25,length(uv-V));col=mix(deep,col,v);
+  gl_FragColor=vec4(col,1.);
+}`,
     // Contours: a slowly shifting landscape drawn as glowing elevation lines
     contours: `void main(){
   vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;
