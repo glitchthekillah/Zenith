@@ -2,7 +2,7 @@
 
 **Zenithfin is a free desktop app for Jellyfin, Kavita and Seerr.** Watch your movies and shows, read your books and manga, and request new titles, all from one app on Windows and Linux. It's a faster, nicer-looking Jellyfin client with a built-in reader and requests, and it talks only to the servers you sign in to.
 
-**Website:** https://zenithapp.glitchthekillah.com/ · **Download:** [latest release](https://github.com/glitchthekillah/Zenith/releases/latest) · **Help:** [support Discord](https://discord.gg/4ju5pj5HDW)
+**Website:** https://zenithfin.glitchthekillah.com/ · **Download:** [latest release](https://github.com/glitchthekillah/Zenith/releases/latest) · **Help:** [support Discord](https://discord.gg/4ju5pj5HDW)
 
 ![Zenithfin home screen with a rotating spotlight, continue watching and personal picks](docs/screenshots/home.jpg)
 
