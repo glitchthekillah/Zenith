@@ -79,6 +79,17 @@ main,footer{position:relative;z-index:1}
 .pill:hover{background:var(--ink);color:#0b0a12}.pill:active{transform:scale(.97)}
 .pill.hot{background:var(--ink);color:#0b0a12;border-color:transparent}.pill.hot:hover{background:var(--amber)}
 .pill i{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.nav .acts{justify-self:end;display:flex;gap:10px;align-items:center}
+.pill.tip{position:relative;isolation:isolate;border:0;color:var(--ink);background:transparent;animation:tipIn .7s cubic-bezier(.2,.9,.3,1.3) .5s both}
+.pill.tip::before{content:"";position:absolute;inset:0;z-index:-2;border-radius:inherit;background:linear-gradient(90deg,#ffb547,#ff6fa5,#a88bff,#ff6fa5,#ffb547);background-size:300% 100%;animation:tipFlow 5s linear infinite}
+.pill.tip::after{content:"";position:absolute;inset:1.5px;z-index:-1;border-radius:inherit;background:rgba(9,8,16,.92)}
+.pill.tip b{width:9px;height:9px;border-radius:50%;background:var(--g3);box-shadow:0 0 10px rgba(255,111,165,.8);animation:tipDrop 2.6s ease-in-out infinite}
+.pill.tip:hover{color:#0b0a12;background:transparent}.pill.tip:hover::after{background:transparent;transition:background .25s}
+@keyframes tipFlow{to{background-position:300% 0}}
+@keyframes tipDrop{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(-2px) scale(1.15,.9)}60%{transform:translateY(0) scale(.92,1.1)}}
+@keyframes tipIn{from{opacity:0;transform:translateY(-8px) scale(.9)}to{opacity:1;transform:none}}
+@media (max-width:480px){.nav .acts .pill{padding:0 16px}}
+@media (prefers-reduced-motion:reduce){.pill.tip,.pill.tip::before,.pill.tip b{animation:none}}
 /* hero */
 .hero{position:relative;height:100svh;min-height:600px;overflow:hidden;isolation:isolate}
 .reel{position:absolute;inset:0;z-index:-2}.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}.reel video.on{opacity:1}
@@ -217,7 +228,7 @@ footer{background:var(--bg);overflow:hidden;padding-top:10vh}
 <header class="nav g">
   <a class="brand" href="#top"><img src="logo-orb.svg" alt="Zenithfin logo" width="24" height="24">zenithfin</a>
   <nav class="mono" aria-label="Sections"><a href="#story">Why</a><a href="#m-home">Tour</a><a href="#watch">Watch</a><a href="#read">Read</a><a href="#request">Request</a><a href="https://glitchthekillah.com" rel="author">Portfolio ↗</a></nav>
-  <a class="pill hot" href="#get">Download</a>
+  <div class="acts"><a class="pill tip" href="https://buy.stripe.com/5kQ8wP6Me8HSfJq04s2Nq00" target="_blank" rel="noopener" aria-label="Tip to support Zenithfin's development"><b aria-hidden="true"></b>Tip</a><a class="pill hot" href="#get">Download</a></div>
 </header>
 
 <main id="top">
