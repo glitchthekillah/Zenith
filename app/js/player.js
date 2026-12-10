@@ -424,7 +424,7 @@ function paintPlay() {
   el.classList.toggle('paused', paused);
   if (paused) el.classList.remove('idle');
 }
-function paintVolume() { const v = S?.v; if (!v) return; $('.pl-vol input', root()).value = audioMuted(v) ? 0 : v.volume; $('[data-p=mute]', root()).innerHTML = icon(audioMuted(v) || v.volume === 0 ? 'mute' : 'volume'); }
+function paintVolume() { const v = S?.v; if (!v) return; const vi = $('.pl-vol input', root()); vi.value = audioMuted(v) ? 0 : v.volume; vi.style.setProperty('--v', `${vi.value * 100}%`); $('[data-p=mute]', root()).innerHTML = icon(audioMuted(v) || v.volume === 0 ? 'mute' : 'volume'); }
 function paintButtons() {
   const el = root(), it = S.item;
   const ep = it.Type === 'Episode';

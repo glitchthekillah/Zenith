@@ -330,7 +330,14 @@ body.mini .pl-subs-in{font-size:calc(14px * var(--sub-size,1))}
 .pl-btn .tag{position:absolute;bottom:5px;right:3px;font:700 9px var(--disp)}
 .pl-time{font:500 13.5px var(--disp);font-variant-numeric:tabular-nums;color:#e9e4f2;margin:0 8px;white-space:nowrap}
 .pl-vol{display:flex;align-items:center}
-.pl-vol input{width:0;opacity:0;transition:width .2s,opacity .2s}
+.pl-vol input{-webkit-appearance:none;appearance:none;width:0;opacity:0;height:18px;background:none;cursor:pointer;--v:100%;transition:width .2s,opacity .2s}
+.pl-vol input::-webkit-slider-runnable-track{height:5px;border-radius:99px;background:linear-gradient(90deg,var(--btn1),var(--btn2)) 0/var(--v) 100% no-repeat,rgba(255,255,255,.22)}
+.pl-vol input::-moz-range-track{height:5px;border-radius:99px;background:rgba(255,255,255,.22)}
+.pl-vol input::-moz-range-progress{height:5px;border-radius:99px;background:linear-gradient(90deg,var(--btn1),var(--btn2))}
+.pl-vol input::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-4px;border-radius:50%;background:#fff;border:0;box-shadow:0 2px 8px rgba(0,0,0,.5);transform:scale(0);transition:transform .15s}
+.pl-vol input::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#fff;border:0;transform:scale(0);transition:transform .15s}
+.pl-vol:hover input::-webkit-slider-thumb,.pl-vol input:focus-visible::-webkit-slider-thumb{transform:scale(1)}
+.pl-vol:hover input::-moz-range-thumb,.pl-vol input:focus-visible::-moz-range-thumb{transform:scale(1)}
 .pl-vol:hover input,.pl-vol input:focus{width:90px;opacity:1}
 /* Paused: a frosted glass pill in the app style, not a dark disc. Clicking the video still toggles. */
 .pl-resume{position:absolute;left:50%;top:50%;z-index:2;display:flex;align-items:center;gap:12px;height:56px;padding:0 22px 0 16px;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 24px 60px -30px rgba(0,0,0,.9);color:#fff;cursor:pointer;transform:translate(-50%,-50%);animation:plResume .22s cubic-bezier(.2,.8,.2,1);transition:background .15s,border-color .15s}
