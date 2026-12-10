@@ -834,6 +834,8 @@ body.playing #server-loading,body.mini #server-loading{display:none}
 @keyframes heroFade{from{opacity:0}}
 .hero-slide .hero-logo img{animation:none!important}
 .hero-logo{margin:10px 0 14px!important;line-height:0}
+.detail h1.d-logo{line-height:0;margin:6px 0 14px}
+.detail h1.d-logo img{display:block;width:auto;height:auto;max-width:min(520px,100%);max-height:130px;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 6px 24px rgba(0,0,0,.6))}
 .hero.hero-split .hero-slide .hero-logo img{width:auto;height:auto;max-width:min(420px,90%);max-height:110px;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 6px 24px rgba(0,0,0,.6))}
 .hero-split .hero-in p{display:-webkit-box!important;-webkit-line-clamp:3!important;-webkit-box-orient:vertical;overflow:hidden!important;max-width:560px!important;color:#ddd7e8}
 .hero .meta{align-items:center;gap:8px;color:#d4cee0}
@@ -1375,7 +1377,9 @@ body.tv #tabbar:focus-within { background:var(--panel) !important; box-shadow:2r
 body.tv #tabbar .nav-profile:focus-visible > :first-child { background:var(--bg); color:var(--text); }
 
 /* Zenith account card */
-.acc-card { padding:18px; display:grid; gap:4px; }
+.acc-card { padding:18px; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+.acc-tiles, .acc-rows { min-width:0; }
+.acc-foot .btn { white-space:normal; max-width:100%; text-align:left; }
 .acc-head { display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
 .acc-head > div { flex:1; min-width:0; display:grid; gap:3px; }
 .acc-head b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1383,7 +1387,7 @@ body.tv #tabbar .nav-profile:focus-visible > :first-child { background:var(--bg)
 .acc-head small .i { width:14px; height:14px; color:var(--green, #4ade80); }
 .acc-badge { flex:none; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:18px; background:linear-gradient(135deg, var(--amber, #f5b041), #c0607a); color:#fff; }
 .acc-label { margin:14px 2px 8px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
-.acc-tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.acc-tiles { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
 .acc-tile { display:grid; justify-items:start; gap:4px; padding:16px; border-radius:14px; border:1px solid var(--line); background:var(--glass, rgb(255 255 255 / .04)); color:var(--text); text-align:left; cursor:pointer; font:inherit; transition:background .15s, border-color .15s; }
 .acc-tile .i { width:24px; height:24px; margin-bottom:6px; color:var(--amber, #f5b041); }
 .acc-tile small { color:var(--mute); }

@@ -471,7 +471,7 @@ route('item', async (id, seasonId) => {
   <div class="detail-in${it.Type === 'Episode' ? ' ep-detail' : ''}"><div class="art${it.Type === 'Episode' ? ' wide' : ''}">${jf.img(it, it.Type === 'Episode' ? 'Thumb' : 'Primary', it.Type === 'Episode' ? 840 : 500) ? `<img src="${esc(jf.img(it, it.Type === 'Episode' ? 'Thumb' : 'Primary', it.Type === 'Episode' ? 840 : 500))}" alt="">` : `<div class="ph">${esc(it.Name)}</div>`}</div>
   <div>
     ${ep ? `<a class="kicker" href="#/item/${it.SeriesId}" style="text-decoration:none">${esc(it.SeriesName)} · S${it.ParentIndexNumber} E${it.IndexNumber}</a>` : `<span class="kicker">${esc(it.Type === 'Series' ? 'Show' : it.Type === 'BoxSet' ? 'Collection' : it.Type)}</span>`}
-    <h1>${esc(it.Name)}</h1>${it.Taglines?.[0] ? `<p class="tagline">${esc(it.Taglines[0])}</p>` : ''}
+    ${(it.Type === 'Movie' || it.Type === 'Series') && it.ImageTags?.Logo ? `<h1 class="d-logo"><img src="${esc(jf.img(it, 'Logo', 900))}" alt="${esc(it.Name)}" onerror="this.parentNode.textContent=this.alt;this.parentNode.className=''"></h1>` : `<h1>${esc(it.Name)}</h1>`}${it.Taglines?.[0] ? `<p class="tagline">${esc(it.Taglines[0])}</p>` : ''}
     <div class="facts">${facts.map((f) => `<span class="fi">${f}</span>`).join('<span class="sep">·</span>')}</div>${qualityBadges(it)}
     <p class="overview">${esc(it.Overview || '')}</p>
     ${where}

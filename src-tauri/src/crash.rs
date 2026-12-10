@@ -12,7 +12,9 @@ pub fn init(dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let marker = dir.join("running");
     // Android stops apps in the background without a clean exit, so only panics count there
-    let _ = UNCLEAN.set(!cfg!(target_os = "android") && marker.exists());
+    // An update (in-app or from Hub) closes the old version without a clean exit: a different version in the marker isn't a crash
+    let same = std::fs::read_to_string(&marker).map(|v| v.trim() == env!("CARGO_PKG_VERSION")).unwrap_or(false);
+    let _ = UNCLEAN.set(!cfg!(target_os = "android") && same);
     let _ = std::fs::write(&marker, env!("CARGO_PKG_VERSION"));
     let _ = DIR.set(dir);
     let prev = std::panic::take_hook();

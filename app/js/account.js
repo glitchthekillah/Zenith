@@ -533,7 +533,7 @@ document.addEventListener('click', async (e) => {
   else if ('accQr' in t.dataset) qrDialog();
   else if ('accSignout' in t.dataset) {
     const acc = current(); if (!acc) return;
-    if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = `Press again: removes ${acc.email}'s profiles from this device`; return; }
+    if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Press again to sign out (removes this account\'s profiles from this device)'; return; }
     t.disabled = true; await signOut(acc); toast('Signed out. Those profiles are still in the account.'); render();
   }
 });
