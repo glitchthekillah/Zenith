@@ -119,10 +119,10 @@ function ringed(btn, st) {
 export function set(btn, visible) {
   if (!btn) return;
   const st = styleNow();
-  const L = lite();
-  if (!btn._pfx || btn._pfx.st !== st || btn._pfx.lite !== L) {
+  const L = lite(), css = getComputedStyle(document.documentElement), pal = ['--btn1', '--btn2', '--m-acc'].map((v) => css.getPropertyValue(v).trim()).join();
+  if (!btn._pfx || btn._pfx.st !== st || btn._pfx.lite !== L || btn._pfx.pal !== pal) {
     btn._pfx?.fx.stop(); btn.dataset.fx = L ? 'plain' : st; btn.style.visibility = '';
-    btn._pfx = { st, lite: L, fx: L ? plain(btn) : st === 'zenith' ? liquid(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
+    btn._pfx = { st, lite: L, pal, fx: L ? plain(btn) : st === 'zenith' ? liquid(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
   }
   btn.hidden = false;
   btn.classList.toggle('on', !!visible); btn.setAttribute('aria-hidden', visible ? 'false' : 'true'); btn.tabIndex = visible ? 0 : -1;

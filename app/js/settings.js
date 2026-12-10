@@ -309,7 +309,8 @@ document.addEventListener('change', async (e) => {
   save(); toast('Saved', 'ok');
   if (group === 'profile') emit('servers');
   if (s.dataset.set === 'app.liveSky') { document.body.classList.toggle('calm', !settings.app.liveSky); window.zenithSky?.wake?.(); }
-  if (s.dataset.set === 'app.lowfx') { document.body.classList.toggle('lowfx', !!settings.app.lowfx); settings.app.lowfxChosen = true; save(); }
+  if (s.dataset.set === 'app.playFx') { settings.app.playFxChosen = true; save(); }
+    if (s.dataset.set === 'app.lowfx') { document.body.classList.toggle('lowfx', !!settings.app.lowfx); settings.app.lowfxChosen = true; save(); }
   if (s.dataset.set === 'playback.subtitles') render();
 });
 function connectDialog(kind, gid = '') {
@@ -409,6 +410,7 @@ route('settings', async (sub) => {
         <div class="set-row"><div><b>Start over</b><small>Back to the Zenith preset.</small></div><button class="btn small" data-subreset>Reset</button></div>`)}`)}
     ${pane('general', 'General', 'Home, covers and extras.', group('', `${sw('app.rewatch', 'Rewatching', 'Next up follows the episode you watched last, not the furthest one. Go back to S1 E1 while you are on S2 E5, and Next up and Home offer S1 E2, not S2 E6.')}
       ${sw('app.liveSky', 'Moving background', 'Turn off for the smoothest app on slower computers. The background stays as a still picture.')}
+      ${sw('app.playFx', 'Play button animations', 'The animated button when a video is paused. Off shows a simple play button. Zenithfin turns this off by itself on slower computers; once you change it here, it stays your choice.')}
       ${sw('app.lowfx', 'Lighter effects', 'Solid panels instead of the glass blur, and a lighter background. Zenithfin turns this on by itself if it runs slowly on this computer; once you change it here, it stays your choice.')}
       <div class="set-row"><div><b>Calibrate for this computer</b><small>Still feels laggy? Runs a 15-second smoothness test and picks the best look this computer can keep smooth. You'll see the results and can undo it.</small></div><button class="btn small" data-calibrate>Calibrate</button></div>
       ${sw('app.covers', 'Covers for each volume and episode', 'Shows every volume cover and an episode preview you can hover to play through. Off is a plain list.')}

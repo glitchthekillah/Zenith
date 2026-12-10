@@ -41,6 +41,7 @@ document.body.classList.toggle('calm', settings.app.liveSky === false);
 // undo it. Switching lighter effects off yourself in Settings > Look means it never does this again.
 {
   document.body.classList.toggle('lowfx', !!settings.app.lowfx);
+if (settings.app.playFx === undefined) { settings.app.playFx = !(settings.app.lowfx || settings.app.minfx || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4); save(); }
   document.body.classList.toggle('minfx', !!settings.app.minfx);
   let frames = 0, t0 = 0, bad = 0, checks = 0;
   const busy = () => document.hidden || !document.hasFocus() || document.body.classList.contains('playing') || document.body.classList.contains('calm');
