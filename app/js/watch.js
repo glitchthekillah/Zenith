@@ -158,7 +158,14 @@ route('home', () => defer(async (publish, alive) => {
       if (!alive()) return;
       add(2.5, shelf('My list', merge(list).map((i) => card(i)).join('')));
     }));
-    tasks.push(stream(() => jf.resume(40), (list) => {
+    // Continue watching = things you stopped partway through + the next episode of shows you're watching,
+    // dated by when you last watched that show so they sit in the right order
+    tasks.push(stream(async () => {
+      const [r, n, h] = await Promise.all([jf.resume(40), jf.nextUp(20).catch(() => []), jf.recentlyPlayed(80).catch(() => [])]);
+      const when = new Map(); h.forEach((e) => { if (e.SeriesId && !when.has(e.SeriesId)) when.set(e.SeriesId, e.UserData?.LastPlayedDate); });
+      (n.Items || n).forEach((e) => { e._next = true; e.UserData = { ...(e.UserData || {}), LastPlayedDate: e.UserData?.LastPlayedDate || when.get(e.SeriesId) || 0 }; });
+      return [...(r.Items || r), ...(n.Items || n)];
+    }, (list) => {
       // One card per show: keep the episode you touched most recently. Going back to rewatch an
       // earlier episode makes that one the newest, so the row follows you either way.
       const seen = new Set();
@@ -168,7 +175,7 @@ route('home', () => defer(async (publish, alive) => {
         if (seen.has(key)) return false; seen.add(key); return true;
       }).slice(0, 24));
       stats.resume = resume.length; resumeTop = resume[0] || resumeTop;
-      add(2, shelf('Continue watching', resume.map((i) => card(i, { wide: true, dismiss: true })).join(''), '', true));
+      add(2, shelf('Continue watching', resume.map((i) => card(i, { wide: true, dismiss: !i._next })).join(''), '', true));
       // Only something you actually got into, not a few seconds of an accidental play
       const seed = resume.find((i) => (i.UserData?.PlayedPercentage || 0) >= 10 || i.Type === 'Episode');
       if (seed && !becauseId) {
@@ -179,11 +186,6 @@ route('home', () => defer(async (publish, alive) => {
           add(6, shelf(`Because you watched ${seed.SeriesName || seed.Name}`, items.map((i) => card(i)).join('')));
         }).catch(() => {});
       }
-    }));
-    tasks.push(stream(() => jf.nextUp(20), (list) => {
-      const next = remember(mergeShows(list.sort(recent)).slice(0, 24));
-      stats.next = next.length; resumeTop ||= next[0];
-      add(4, shelf('Next up', next.map((i) => card(i, { wide: true })).join(''), '', true));
     }));
     tasks.push(stream(() => jf.items({ types: 'Movie,Series', sort: 'Random', filters: 'IsUnplayed', limit: 18 }), (list) => {
       shuffle = remember(merge(list).slice(0, 24));

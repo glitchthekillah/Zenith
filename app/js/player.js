@@ -6,6 +6,7 @@ import {attachNativeAudio, audioMuted, setAudioMuted} from './native-audio.js';
 import {playbackFailure} from './playback-errors.js';
 import {openNativeVideo, nativeTrackId, waitNativeVideo, parseNativeCues, cleanVtt, nativeCueText} from './native-video.js';
 import { pickAudio, pickSub, applySubStyle, cueHtml } from './tracks.js';
+import * as pausefx from './pausefx.js';
 
 // Electron can switch audio tracks inside the original file (no server work needed)
 const canSwitchAudio = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
@@ -392,6 +393,8 @@ function tick() {
     if (settings.playback.skipIntro && seg.type === 'Intro' && !S.introShown) { S.introShown = true; seekTo(seg.end); flash('Skipped the intro'); }
     else root().insertAdjacentHTML('beforeend', `<button data-air-video-controls class="btn gold pl-skip" data-p="skipseg">Skip ${seg.type === 'Outro' ? 'credits' : seg.type === 'Recap' ? 'recap' : 'intro'}</button>`);
   } else if (!seg && skip) skip.remove();
+  // When the Up next card is showing, the skip button sits on top of it instead of overlapping
+  { const sk = $('.pl-skip', root()), nx = $('.pl-next', root()); if (sk) sk.style.bottom = nx ? `${120 + nx.offsetHeight + 12}px` : ''; }
   // Up next, 30 seconds before the end (or at the credits)
   const next = S.queue[0];
   const credits = S.segments.find((s) => s.type === 'Outro');
@@ -420,7 +423,7 @@ function paintPlay() {
   const b = $('.pl-btn.play', el);
   if (b) { b.innerHTML = icon(paused ? 'play' : 'pause'); b.setAttribute('aria-label', paused ? 'Play' : 'Pause'); }
   const resume = $('.pl-resume', el);
-  if (resume) resume.hidden = !paused || !!S.loading || !!$('.pl-error', el) || !!S.menu || S.v.ended;
+  if (resume) pausefx.set(resume, paused && !S.loading && !$('.pl-error', el) && !S.menu && !S.v.ended);
   el.classList.toggle('paused', paused);
   if (paused) el.classList.remove('idle');
 }

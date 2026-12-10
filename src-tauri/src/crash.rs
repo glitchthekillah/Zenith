@@ -53,6 +53,9 @@ fn specs() -> Value {
 pub fn crash_take() -> Value {
     let mut panic = Value::Null;
     if let Some(d) = DIR.get() { let p = d.join("crash.json"); if let Ok(t) = std::fs::read_to_string(&p) { panic = serde_json::from_str(&t).unwrap_or(Value::Null); let _ = std::fs::remove_file(p); } }
-    let unclean = UNCLEAN.get().copied().unwrap_or(false) && panic.is_null();
+    // Reported once per run: reloading the page (Ctrl+Shift+R) must not offer the same crash again
+    static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let first = !TAKEN.swap(true, std::sync::atomic::Ordering::SeqCst);
+    let unclean = first && UNCLEAN.get().copied().unwrap_or(false) && panic.is_null();
     json!({ "panic": panic, "unclean": unclean, "specs": specs() })
 }

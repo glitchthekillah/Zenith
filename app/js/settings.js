@@ -150,7 +150,8 @@ async function probe(k, x) {
   if (k !== 'ask' && r.status >= 400) return { level: 'down', text: `Not working · ${host} answered ${r.status}` };
   // Up, but is the sign-in still good?
   if (k === 'jellyfin' && x.token) {
-    const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { Authorization: `MediaBrowser Token="${x.token}"` } }).catch(() => null), wait(8000)]);
+    const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { Authorization: jf.authHeader(x.token) } }).catch(() => null), wait(8000)]);
+    // Jellyfin 10.11 can reject a bare token; only call it expired if the full app header is refused too
     if (me?.status === 401) return { level: 'slow', text: 'Sign-in expired · sign out and in again' };
   }
   return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
