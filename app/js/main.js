@@ -11,6 +11,7 @@ import './watch.js';
 import './read.js';
 import './request.js';
 import './music.js';
+import './ctxmenu.js';
 import * as cat from './catalogued.js';
 import { applyTheme, applySky, applyAccent, applyStyle } from './settings.js';
 import { loadAvatar, avatarHtml } from './avatar.js';

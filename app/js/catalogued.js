@@ -24,7 +24,21 @@ const signIn = () => `<div class="empty"><h2>Sign in to your Zenith account</h2>
 
 const abs = (u) => (!u ? '' : u.startsWith('/') ? SITE + u : u);
 const bar = (p) => `<i class="cz-bar"><i style="width:${Math.max(2, Math.min(100, p * 100)).toFixed(1)}%"></i></i>`;
-let LIST = null; const ZF = {}; // the profile, kept while you move between tabs
+let LIST = null; const ZF = {};
+// Your Catalogued ratings on Zenithfin's posters: "You rated 9.0" with stars
+let MINE = null, mineAt = 0, mineBusy = null;
+async function mine() {
+  if (MINE && Date.now() - mineAt < 120e3) return MINE;
+  if (!mineBusy) mineBusy = (async () => { const m = await me(); if (!m) return new Map(); const u = await call(`/u/${encodeURIComponent(m.handle)}`).catch(() => ({ items: [] })); MINE = new Map((u.items || []).filter((i) => i.score != null).map((i) => [i.key, +i.score])); mineAt = Date.now(); return MINE; })().finally(() => { mineBusy = null; });
+  return mineBusy;
+}
+export async function decorateRatings() {
+  if (!ready() || settings.app.catBadges === false) return;
+  const cards = document.querySelectorAll('.card[data-ck]:not([data-cr])'); if (!cards.length) return;
+  const map = await mine().catch(() => null); if (!map) return;
+  cards.forEach((c) => { c.dataset.cr = '1'; const v = map.get(c.dataset.ck); const art = c.querySelector('.art'); if (v == null || !art) return; art.insertAdjacentHTML('beforeend', `<span class="cat-you" title="Your rating on Catalogued"><small>You rated</small><b>${v.toFixed(1)}</b>${starRow(v)}</span>`); });
+}
+{ let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(decorateRatings, 250); }).observe(document.documentElement, { childList: true, subtree: true }); } // the profile, kept while you move between tabs
 
 route('catalogued', async (tab = '', kind = '', st = '') => {
   tab = String(tab).split('?')[0];
@@ -197,18 +211,19 @@ export async function rateDialog(key, title, ty, unitLabel = '') {
         if (!f.none?.checked) await call('/rating', { method: 'PUT', body: { key, score: +f.sc.value, note: f.note.value.trim(), spoiler: f.sp.checked, private: f.pv.checked, label: unit ? unitLabel : '' } });
         else if (r) await call(`/rating?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
       }
-      dlg.close(); LIST = null; toast('Saved to Catalogued', 'ok'); paintRateButtons();
+      dlg.close(); LIST = null; MINE = null; toast('Saved to Catalogued', 'ok'); paintRateButtons(); document.querySelectorAll('.card[data-cr]').forEach((c) => { c.removeAttribute('data-cr'); c.querySelector('.cat-you')?.remove(); }); decorateRatings();
     } catch (x) { toast(x.message, 'err'); b.disabled = false; }
   };
 }
 // The Catalogued key for a Jellyfin movie or show (TMDB id from the server's metadata)
-const keyOf = (it) => (it?.Type === 'Movie' && it.ProviderIds?.Tmdb ? `tmdb-movie:${it.ProviderIds.Tmdb}` : it?.Type === 'Series' && it.ProviderIds?.Tmdb ? `tmdb-tv:${it.ProviderIds.Tmdb}` : '');
+export const keyOf = (it) => (it?.Type === 'Movie' && it.ProviderIds?.Tmdb ? `tmdb-movie:${it.ProviderIds.Tmdb}` : it?.Type === 'Series' && it.ProviderIds?.Tmdb ? `tmdb-tv:${it.ProviderIds.Tmdb}` : '');
 // Movie and show pages: a Rate button with your score, filled in after the page shows
 export const rateButton = (it) => (ready() && keyOf(it) ? `<button class="btn big cat-rate" data-cat-key="${esc(keyOf(it))}" data-cat-t="${esc(it.Name)}" data-cat-ty="${it.Type === 'Movie' ? 'Movie' : 'TV'}" data-cat-rate>${icon('star')} Rate</button>` : '');
 async function paintRateButtons() {
   for (const b of $$('.cat-rate[data-cat-key]')) {
     const d = await call(`/media/${encodeURIComponent(b.dataset.catKey)}`).catch(() => null), r = d?.mine?.ratings?.[b.dataset.catKey], e = d?.mine?.entry;
-    b.innerHTML = `${icon('star')} ${r ? `Your score ${(+r.score).toFixed(1)}` : e ? word(e.status, b.dataset.catTy) : 'Rate'}`;
+    b.classList.toggle('scored', !!r); b.dataset.tone = r ? tone(+r.score) : '';
+    b.innerHTML = r ? `<span class="cr-l">Your score</span><b>${(+r.score).toFixed(1)}</b>${starRow(+r.score)}` : `${icon('star')} ${e ? word(e.status, b.dataset.catTy) : 'Rate'}`;
   }
 }
 new MutationObserver(() => { const b = $('.cat-rate[data-cat-key]:not([data-painted])'); if (b) { $$('.cat-rate').forEach((x) => (x.dataset.painted = 1)); paintRateButtons(); } }).observe(document.body, { childList: true, subtree: true });

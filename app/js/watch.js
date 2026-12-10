@@ -2,7 +2,8 @@
 import { defer, $, $$, esc, icon, route, go, current, settings, fmtRuntime, plural, loading, errorBox, toast, desktop, emit, on, debounce, groups, gsuf, splitId } from './core.js';
 import { categoryTabs, groupedResults, kindOf, registerLibraries, typeBadge, validCategory } from './categories.js';
 import * as jf from './jellyfin.js';
-import { rateButton } from './catalogued.js';
+import { continueElsewhere } from './crossserver.js';
+import { rateButton, keyOf as catKey } from './catalogued.js';
 import * as player from './player.js';
 import * as kv from './kavita.js';
 import * as rq from './requests.js';
@@ -79,7 +80,7 @@ function libTiles(libs, latest) {
   };
   return `<section class="row"><div class="row-head"><h3>Your libraries</h3></div><div class="libtiles">${sorted.map(tile).join('')}</div></section>`;
 }
-export function card(it, { wide = false, badge = '', asShow = false, kindBadge = false, dismiss = false } = {}) {
+export function card(it, { wide = false, badge = '', asShow = false, kindBadge = false, dismiss = false, watching = false } = {}) {
   const ep = it.Type === 'Episode', season = it.Type === 'Season';
   const pic = wide ? jf.img(it, 'Thumb', 480) : ep ? seriesPoster(it, 300) || jf.img(it, 'Primary', 300) : season ? jf.img(it, 'Primary', 300) || seriesPoster(it, 300) : jf.img(it, 'Primary', 300);
   const pct = it.UserData?.PlayedPercentage;
@@ -99,11 +100,11 @@ export function card(it, { wide = false, badge = '', asShow = false, kindBadge =
   const backdrop = () => jf.img(it, 'Backdrop', 1280) || (it.SeriesId ? jf.img({ Id: it.SeriesId, ImageTags: {}, BackdropImageTags: it.ParentBackdropImageTags || [] }, 'Backdrop', 1280) : '') || pic || '';
   const preview = document.body?.classList.contains('tv')
     ? ` data-tv-preview="${esc(it.Overview || '')}" data-tv-art="${esc(backdrop())}" data-tv-meta="${esc(tvMeta())}"` : '';
-  return `<a class="card"${preview} href="${href}" data-id="${it.Id}" data-g="${esc(it._g || groups.active().id)}">
+  return `<a class="card"${preview} href="${href}"${catKey(it) ? ` data-ck="${esc(catKey(it))}"` : ''} data-id="${it.Id}" data-g="${esc(it._g || groups.active().id)}">
     <div class="art${wide ? ' wide' : ''}">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : `<div class="ph">${esc(title)}</div>`}
       ${badge ? `<span class="badge amber">${esc(badge)}</span>` : ''}
       ${it.UserData?.Played ? `<span class="check">${icon('check')}</span>` : unplayed ? `<span class="badge right pink">${unplayed}</span>` : ''}
-      ${kindBadge ? typeBadge(it.Type === 'BoxSet' ? 'collection' : kindOf(it)) : ''}${pct ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}${fromPill(it)}${dismiss ? `<span class="card-x" data-unresume="${it.Id}" role="button" title="Remove from Continue watching" aria-label="Remove from Continue watching">${icon('x')}</span>` : ''}
+      ${kindBadge ? typeBadge(it.Type === 'BoxSet' ? 'collection' : kindOf(it)) : ''}${pct ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}${watching && it._g && groups.many('jellyfin') ? `<span class="from-pill">watching on ${esc(groups.nameOf(groups.byId(it._g)))}</span>` : fromPill(it)}${dismiss ? `<span class="card-x" data-unresume="${it.Id}" role="button" title="Remove from Continue watching" aria-label="Remove from Continue watching">${icon('x')}</span>` : ''}
       ${['Movie', 'Episode'].includes(it.Type) || asShow ? `<span class="play-over"><span data-play="${playId}" title="Play">${icon('play')}</span></span>` : ''}
     </div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</a>`;
 }
@@ -158,14 +159,19 @@ route('home', () => defer(async (publish, alive) => {
       if (!alive()) return;
       add(2.5, shelf('My list', merge(list).map((i) => card(i)).join('')));
     }));
+    let cw, cwLast = [];
+    const crossFound = [], crossTried = new Set();
     // Continue watching = things you stopped partway through + the next episode of shows you're watching,
     // dated by when you last watched that show so they sit in the right order
     tasks.push(stream(async () => {
       const [r, n, h] = await Promise.all([jf.resume(40), jf.nextUp(20).catch(() => []), jf.recentlyPlayed(80).catch(() => [])]);
       const when = new Map(); h.forEach((e) => { if (e.SeriesId && !when.has(e.SeriesId)) when.set(e.SeriesId, e.UserData?.LastPlayedDate); });
       (n.Items || n).forEach((e) => { e._next = true; e.UserData = { ...(e.UserData || {}), LastPlayedDate: e.UserData?.LastPlayedDate || when.get(e.SeriesId) || 0 }; });
-      return [...(r.Items || r), ...(n.Items || n)];
-    }, (list) => {
+      h.forEach((e) => { e._hist = true; });
+      return [...(r.Items || r), ...(n.Items || n), ...h];
+    }, cw = (all) => {
+      cwLast = all;
+      const hist = all.filter((i) => i._hist), list = [...all.filter((i) => !i._hist), ...crossFound];
       // One card per show: keep the episode you touched most recently. Going back to rewatch an
       // earlier episode makes that one the newest, so the row follows you either way.
       const seen = new Set();
@@ -175,7 +181,16 @@ route('home', () => defer(async (publish, alive) => {
         if (seen.has(key)) return false; seen.add(key); return true;
       }).slice(0, 24));
       stats.resume = resume.length; resumeTop = resume[0] || resumeTop;
-      add(2, shelf('Continue watching', resume.map((i) => card(i, { wide: true, dismiss: !i._next })).join(''), '', true));
+      // Shows you finished everything of on one server: look for the next episode on your other servers
+      if (groups.many('jellyfin')) {
+        const shown = new Set(resume.filter((i) => i.Type === 'Episode').map((i) => String(i.SeriesName || i.SeriesId).toLowerCase()));
+        const last = new Map(); hist.sort(recent).forEach((e) => { const k = String(e.SeriesName || e.SeriesId).toLowerCase(); if (!last.has(k)) last.set(k, e); });
+        [...last].slice(0, 8).forEach(([k, e]) => {
+          if (shown.has(k) || crossTried.has(k)) return; crossTried.add(k);
+          continueElsewhere(e).then((r) => { if (!r || !alive()) return; r.next._next = true; r.next.UserData = { ...(r.next.UserData || {}), LastPlayedDate: e.UserData?.LastPlayedDate }; crossFound.push(r.next); cw(cwLast); });
+        });
+      }
+      add(2, shelf('Continue watching', resume.map((i) => card(i, { wide: true, dismiss: !i._next, watching: true })).join(''), '', true));
       // Only something you actually got into, not a few seconds of an accidental play
       const seed = resume.find((i) => (i.UserData?.PlayedPercentage || 0) >= 10 || i.Type === 'Episode');
       if (seed && !becauseId) {

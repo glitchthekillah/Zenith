@@ -7,6 +7,7 @@ import {playbackFailure} from './playback-errors.js';
 import {openNativeVideo, nativeTrackId, waitNativeVideo, parseNativeCues, cleanVtt, nativeCueText} from './native-video.js';
 import { pickAudio, pickSub, applySubStyle, cueHtml } from './tracks.js';
 import * as pausefx from './pausefx.js';
+import { continueElsewhere } from './crossserver.js';
 
 // Electron can switch audio tracks inside the original file (no server work needed)
 const canSwitchAudio = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
@@ -105,7 +106,10 @@ export async function play(item, { start, queue = [] } = {}) {
   // Phones: the system back button closes the player
   if ((document.body.classList.contains('phone') || document.body.classList.contains('tv')) && !history.state?.zplayer) history.pushState({ ...(history.state || {}), zplayer: 1 }, '');
   build();
-  if (!queue.length && full.Type === 'Episode') jf.allEpisodes(full.SeriesId).then((eps) => { if (S?.item.Id === full.Id) { const i = eps.findIndex((e) => e.Id === full.Id); S.queue = eps.slice(i + 1); S.list = eps; } }).catch(() => {});
+  if (!queue.length && full.Type === 'Episode') jf.allEpisodes(full.SeriesId).then((eps) => { if (S?.item.Id === full.Id) { const i = eps.findIndex((e) => e.Id === full.Id); S.queue = eps.slice(i + 1); S.list = eps; } }).catch(() => {}).then(() => {
+    // Last episode this server has: carry on from another connected server that has the rest of the show
+    if (S?.item.Id === full.Id && !S.queue.length) continueElsewhere({ ...full, _g: gid }, groups.byId(gid)).then((r) => { if (r && S?.item.Id === full.Id && !S.queue.length) S.queue = [r.next, ...r.rest]; });
+  });
   if (!full._local) loadSegments(full);
   await load(resumeAt);
 }
@@ -391,7 +395,13 @@ function tick() {
   const skip = $('.pl-skip', root());
   if (seg && !skip) {
     if (settings.playback.skipIntro && seg.type === 'Intro' && !S.introShown) { S.introShown = true; seekTo(seg.end); flash('Skipped the intro'); }
-    else root().insertAdjacentHTML('beforeend', `<button data-air-video-controls class="btn gold pl-skip" data-p="skipseg">Skip ${seg.type === 'Outro' ? 'credits' : seg.type === 'Recap' ? 'recap' : 'intro'}</button>`);
+    else {
+      // Movies tagged with a scene during or after the credits: skip straight to the scene when we know where it is, and say so either way
+      const stinger = seg.type === 'Outro' && (S.item.Tags || []).some((t) => /(after|during)\s*credits?\s*stinger/i.test(t));
+      const toScene = stinger && d && seg.end < d - 15;
+      if (stinger && !S.stingerNoted) { S.stingerNoted = true; flash(toScene ? 'There\'s a scene after the credits' : 'Stay tuned: there\'s a scene after the credits'); }
+      root().insertAdjacentHTML('beforeend', `<button data-air-video-controls class="btn gold pl-skip" data-p="skipseg">${toScene ? 'Skip to the scene' : `Skip ${seg.type === 'Outro' ? 'credits' : seg.type === 'Recap' ? 'recap' : 'intro'}`}</button>`);
+    }
   } else if (!seg && skip) skip.remove();
   // When the Up next card is showing, the skip button sits on top of it instead of overlapping
   { const sk = $('.pl-skip', root()), nx = $('.pl-next', root()); if (sk) sk.style.bottom = nx ? `${120 + nx.offsetHeight + 12}px` : ''; }
