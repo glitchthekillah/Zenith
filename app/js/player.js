@@ -413,7 +413,7 @@ function tick() {
   const card = S.nextShown && $('.pl-next', root());
   if (card && d) {
     // At the credits the countdown is 10 seconds, then the next episode starts and the credits are skipped
-    const skipCr = credits && settings.playback.skipCredits !== false && settings.playback.autoplayNext && S.nextFrom >= credits.start - 1;
+    const skipCr = credits && credits.end >= d - 15 && settings.playback.skipCredits !== false && settings.playback.autoplayNext && S.nextFrom >= credits.start - 1;
     const end = skipCr ? Math.min(d, S.nextFrom + 10) : d;
     if (skipCr && p >= end && !S.advanced && !S.v.paused) { S.advanced = true; return ended(); }
     const left = Math.max(0, Math.ceil(end - p)), span = Math.max(1, end - (S.nextFrom ?? d - 30));
