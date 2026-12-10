@@ -1,5 +1,6 @@
 // Paused button: one design per style. Zenith is the liquid pool; the others are ring + disc designs.
 // set(btn, visible) animates in and out instead of toggling `hidden`.
+import { settings, save } from './core.js';
 const NS = 'http://www.w3.org/2000/svg';
 const sm = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const eo = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
@@ -13,6 +14,19 @@ const mk = (par, tag, a = {}) => { const e = document.createElementNS(NS, tag); 
 const setC = (e, x, y, r) => { e.setAttribute('cx', x.toFixed(2)); e.setAttribute('cy', y.toFixed(2)); e.setAttribute('r', Math.max(0, r).toFixed(2)); };
 const pts = (sc, off, k, m) => PAUSE[k].map((v, i) => v + (PLAY[k][i] - v) * m).map((v) => v * sc + off).map((v, i) => (i % 2 ? ',' : ' ') + v.toFixed(2)).join('').trim();
 let uid = 0;
+// Settings > Look > Play button animations. Zenithfin picks on or off by itself until it's changed there
+export const weakMachine = () => (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+const lite = () => settings.app.playFx === false;
+const markSlow = () => { if (settings.app.playFxChosen) return; settings.app.playFx = false; save(); };
+// Frame watch: after the first second of animation, an average under ~40 fps switches this machine to the plain button
+const watcher = () => { let n = 0, t0 = 0; return (now) => { if (!t0) t0 = now; n++; const s = (now - t0) / 1000; if (s >= 1 && n / s < 40 && !settings.app.playFxChosen) { markSlow(); return true; } return false; }; };
+
+// ---------- Plain: a still play button, no effects (weak machines) ----------
+function plain(btn) {
+  btn.innerHTML = '<span class="pfx-p"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="8,5 19,12 8,19"/></svg></span><span>Paused</span>';
+  btn.style.visibility = 'hidden';
+  return { show() { btn.style.visibility = ''; }, hide() { btn.style.visibility = 'hidden'; }, stop() {} };
+}
 
 // ---------- Zenith: liquid pool ----------
 function liquid(btn) {
@@ -32,6 +46,7 @@ function liquid(btn) {
   const ici = [...Array(7)].map((_, i) => ({ e: mc(ic), a: (i / 7) * 6.283 + 0.4, R: R(46, 58), s: R(2, 3.6), d: R(0, 0.4) }));
   const bud = [...Array(20)].map(() => ({ e: mc(body) }));
   const SC = 1.45, OFF = -12 * SC;
+  const slow = watcher(); let gaveUp = false;
   let mode = 'gone', p = 0, q = 0, qT = 0, m = 0, mT = 0, brk = 0, hover = 0, hoverT = 0, last = performance.now(), t0 = last, raf = 0, timers = [];
   btn.onmouseenter = () => (hoverT = 1); btn.onmouseleave = () => (hoverT = 0);
   const rate = (a, b, sp, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), dt * sp);
@@ -58,6 +73,7 @@ function liquid(btn) {
     pa.setAttribute('points', pts(SC, OFF, 0, mm)); pb.setAttribute('points', pts(SC, OFF, 1, mm));
     if (qT === 0) { ic.setAttribute('transform', `translate(0 ${(6 * (1 - Q)).toFixed(2)}) scale(${(0.35 + 0.65 * Q).toFixed(3)})`); iw.setAttribute('opacity', Q.toFixed(3)); ici.forEach((d) => d.e.setAttribute('r', 0)); }
     else { ic.setAttribute('transform', `scale(${(0.2 + 0.8 * eo(Q)).toFixed(3)})`); iw.setAttribute('opacity', Math.min(1, Q * 1.6).toFixed(3)); ici.forEach((d) => { const l = sm((q - d.d) / 0.6), r = d.R * (1 - eo(l)), a = d.a + (1 - l) * 1.2; setC(d.e, Math.cos(a) * r, Math.sin(a) * r, d.s * (l >= 1 ? 0 : Math.min(1, l * 4))); }); }
+    if (!gaveUp && mode === 'pool' && slow(n)) { gaveUp = true; btn._pfx = null; set(btn, true); return; }
     raf = mode === 'gone' && q <= 0 ? 0 : requestAnimationFrame(frame);
   }
   const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -89,12 +105,12 @@ function ringed(btn, st) {
   const draw = (k) => { pa.setAttribute('points', pts(1, 0, 0, k)); pb.setAttribute('points', pts(1, 0, 1, k)); };
   const base = SPIN[st]; let rot = 0, spd = base, last = performance.now(), raf = 0, hover = false, live = true, mr = 0, timers = [];
   btn.onmouseenter = () => (hover = true); btn.onmouseleave = () => (hover = false);
-  const frame = (n) => { const dt = Math.min(0.05, (n - last) / 1000); last = n; const tgt = hover && live && base ? base * 3 : base; spd += (tgt - spd) * Math.min(1, dt * 3); rot = (rot + spd * dt) % 360; ring.style.transform = `rotate(${rot}deg)`; raf = requestAnimationFrame(frame); };
+  const frame = (n) => { const dt = Math.min(0.05, (n - last) / 1000); last = n; const tgt = hover && live && base ? base * 3 : base; spd += (tgt - spd) * Math.min(1, dt * 3); rot = (rot + spd * dt) % 360; ring.style.transform = `rotate(${rot}deg)`; raf = live || spd !== base ? requestAnimationFrame(frame) : 0; };
   const morph = (a, z, done) => { cancelAnimationFrame(mr); if (reduce()) { draw(z); done && done(); return; } const t0 = performance.now(); const s = (n) => { const x = Math.min(1, (n - t0) / 260); draw(a + (z - a) * eio(x)); if (x < 1) mr = requestAnimationFrame(s); else done && done(); }; mr = requestAnimationFrame(s); };
-  draw(0); b.classList.add('hide'); btn.classList.add('out');
+  draw(0); b.classList.add('hide'); btn.classList.add('out'); btn.style.visibility = 'hidden';
   return {
-    show() { timers.forEach(clearTimeout); timers = []; live = true; if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } draw(0); if (BURST[st]) spd = -720; b.classList.remove('hide'); btn.classList.remove('out'); timers.push(setTimeout(() => morph(0, 1), 200)); },
-    hide() { timers.forEach(clearTimeout); timers = []; live = false; morph(1, 0, () => { if (BURST[st]) spd = 720; b.classList.add('hide'); btn.classList.add('out'); }); },
+    show() { timers.forEach(clearTimeout); timers = []; live = true; btn.style.visibility = ''; if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } draw(0); if (BURST[st]) spd = -720; b.classList.remove('hide'); btn.classList.remove('out'); timers.push(setTimeout(() => morph(0, 1), 200)); },
+    hide() { timers.forEach(clearTimeout); timers = []; live = false; morph(1, 0, () => { if (BURST[st]) spd = 720; b.classList.add('hide'); btn.classList.add('out'); timers.push(setTimeout(() => { if (!live) { cancelAnimationFrame(raf); raf = 0; btn.style.visibility = 'hidden'; } }, 700)); }); },
     stop() { timers.forEach(clearTimeout); cancelAnimationFrame(raf); cancelAnimationFrame(mr); raf = 0; },
   };
 }
@@ -103,9 +119,10 @@ function ringed(btn, st) {
 export function set(btn, visible) {
   if (!btn) return;
   const st = styleNow();
-  if (!btn._pfx || btn._pfx.st !== st) {
-    btn._pfx?.fx.stop(); btn.dataset.fx = st;
-    btn._pfx = { st, fx: st === 'zenith' ? liquid(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
+  const L = lite();
+  if (!btn._pfx || btn._pfx.st !== st || btn._pfx.lite !== L) {
+    btn._pfx?.fx.stop(); btn.dataset.fx = L ? 'plain' : st; btn.style.visibility = '';
+    btn._pfx = { st, lite: L, fx: L ? plain(btn) : st === 'zenith' ? liquid(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
   }
   btn.hidden = false;
   btn.classList.toggle('on', !!visible); btn.setAttribute('aria-hidden', visible ? 'false' : 'true'); btn.tabIndex = visible ? 0 : -1;
