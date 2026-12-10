@@ -216,6 +216,16 @@ export async function rateDialog(key, title, ty, unitLabel = '') {
   };
 }
 // The Catalogued key for a Jellyfin movie or show (TMDB id from the server's metadata)
+// For a show's Episodes row: the season Catalogued says you're on, and seasons AniList splits into parts
+const SEAS = new Map();
+export async function seasonInfo(it) {
+  const k = keyOf(it); if (!ready() || !k.startsWith('tmdb-tv:')) return { pick: 0, parts: {} };
+  const hit = SEAS.get(k); if (hit && Date.now() - hit.at < 60e3) return hit.v;
+  const d = await call(`/media/${encodeURIComponent(k)}`).catch(() => null), e = d?.mine?.entry, ss = (d?.media?.seasons || []).filter((x) => x.n > 0).sort((a, b) => a.n - b.n);
+  let pick = 0;
+  if (e && !['Completed', 'Finished'].includes(e.status) && e.progress > 0) { let cum = 0; for (const z of ss) { cum += z.eps || 0; if (e.progress < cum) { pick = z.n; break; } } }
+  const v = { pick, parts: d?.mine?.parts || {} }; SEAS.set(k, { at: Date.now(), v }); return v;
+}
 export const keyOf = (it) => (it?.Type === 'Movie' && it.ProviderIds?.Tmdb ? `tmdb-movie:${it.ProviderIds.Tmdb}` : it?.Type === 'Series' && it.ProviderIds?.Tmdb ? `tmdb-tv:${it.ProviderIds.Tmdb}` : '');
 // Movie and show pages: a Rate button with your score, filled in after the page shows
 export const rateButton = (it) => (ready() && keyOf(it) ? `<button class="btn big cat-rate" data-cat-key="${esc(keyOf(it))}" data-cat-t="${esc(it.Name)}" data-cat-ty="${it.Type === 'Movie' ? 'Movie' : 'TV'}" data-cat-rate>${icon('star')} Rate</button>` : '');

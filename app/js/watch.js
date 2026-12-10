@@ -3,7 +3,7 @@ import { defer, $, $$, esc, icon, route, go, current, settings, fmtRuntime, plur
 import { categoryTabs, groupedResults, kindOf, registerLibraries, typeBadge, validCategory } from './categories.js';
 import * as jf from './jellyfin.js';
 import { continueElsewhere } from './crossserver.js';
-import { rateButton, keyOf as catKey } from './catalogued.js';
+import { rateButton, keyOf as catKey, seasonInfo } from './catalogued.js';
 import * as player from './player.js';
 import * as kv from './kavita.js';
 import * as rq from './requests.js';
@@ -581,13 +581,20 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-prequality]')) prePick.quality = Number(e.target.value);
   if (e.target.matches('[data-presub]')) prePick.sub = e.target.value;
 });
+// Which part of a split season was picked (set when its card is clicked)
+let partPick = { id: '', from: 0, to: 0 };
+document.addEventListener('click', (e) => { const a = e.target.closest?.('[data-part]'); if (!a) return; const [id, f, t] = a.dataset.part.split(':'); partPick = { id, from: +f, to: +t }; }, true);
 async function seasonsBlock(series, seasonId, owner = groups.active()) {
   const seasons = await groups.run(owner, () => jf.seasons(series.Id));
   if (!seasons.length) return '';
-  const cur = seasons.find((s) => s.Id === seasonId) || seasons.find((s) => !s.UserData?.Played && s.IndexNumber > 0) || seasons[0];
-  const eps = remember(groups.tag(owner, await groups.run(owner, () => jf.episodes(series.Id, cur.Id))));
+  const [nu, ci] = await Promise.all([Promise.resolve().then(() => groups.run(owner, () => jf.nextUp(1, series.Id))).catch(() => []), Promise.resolve().then(() => seasonInfo(series)).catch(() => ({ pick: 0, parts: {} }))]);
+  const want = Math.max(nu[0]?.ParentIndexNumber || 0, ci.pick || 0);
+  const cur = seasons.find((s) => s.Id === seasonId) || (want && seasons.find((s) => s.IndexNumber === want)) || seasons.find((s) => !s.UserData?.Played && s.IndexNumber > 0) || seasons[0];
+  let eps = remember(groups.tag(owner, await groups.run(owner, () => jf.episodes(series.Id, cur.Id))));
+  { const ps = ci.parts[cur.IndexNumber]; if (ps && ps.length > 1 && ps.every((p) => p.eps)) { const r = partPick.id === cur.Id ? [partPick.from, partPick.to] : [1, ps[0].eps]; eps = eps.filter((e) => e.IndexNumber >= r[0] && e.IndexNumber <= r[1]); } }
   return `<section class="row" data-g="${esc(owner.id)}"><div class="row-head ep-head"><h3>Episodes</h3><span class="ep-tools" style="display:flex;gap:8px"><button class="btn small" data-random-ep="${series.Id}" title="Play a random episode">${icon('shuffle')} Random episode</button>${cur.UserData && !cur.UserData.Played ? `<button class="btn small" data-watched="${cur.Id}">${icon('check')} Mark season watched</button>` : ''}</span></div>
-    <div class="season-pick">${seasons.map((s) => { const pic = jf.img(s, 'Primary', 240) || jf.img(series, 'Primary', 240); const n = s.ChildCount; return `<a class="season ${s.Id === cur.Id ? 'on' : ''}" href="#/item/${series.Id}/${s.Id}">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}<span class="season-in"><b>${esc(s.Name)}</b>${n ? `<small>${(() => { const left = s.UserData?.UnplayedItemCount; const seen = left != null ? Math.max(0, n - left) : 0; return seen && seen < n ? `${seen} of ${n} watched` : `${n} episode${n === 1 ? '' : 's'}`; })()}</small>` : ''}</span>${n && s.UserData?.UnplayedItemCount != null && s.UserData.UnplayedItemCount < n && !s.UserData?.Played ? `<span class="season-prog"><i style="width:${Math.round((n - s.UserData.UnplayedItemCount) / n * 100)}%"></i></span>` : ''}${s.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}</a>`; }).join('')}</div>
+    <div class="season-pick">${seasons.flatMap((s) => { const ps = ci.parts[s.IndexNumber]; if (!ps || ps.length < 2 || ps.some((p) => !p.eps)) return [s]; let from = 1; return ps.map((p) => { const r = { ...s, Name: p.name, ChildCount: p.eps, _range: [from, from + p.eps - 1] }; from += p.eps; return r; }); }).map((s) => { const pic = jf.img(s, 'Primary', 240) || jf.img(series, 'Primary', 240); const n = s.ChildCount; const on = s.Id === cur.Id && (!s._range || (partPick.id === s.Id ? partPick.from === s._range[0] : s._range[0] === 1));
+      return `<a class="season ${on ? 'on' : ''}" href="#/item/${series.Id}/${s.Id}"${s._range ? ` data-part="${s.Id}:${s._range[0]}:${s._range[1]}"` : ''}>${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}<span class="season-in"><b>${esc(s.Name)}</b>${n ? `<small>${(() => { const left = s.UserData?.UnplayedItemCount; const seen = left != null ? Math.max(0, n - left) : 0; return seen && seen < n ? `${seen} of ${n} watched` : `${n} episode${n === 1 ? '' : 's'}`; })()}</small>` : ''}</span>${n && s.UserData?.UnplayedItemCount != null && s.UserData.UnplayedItemCount < n && !s.UserData?.Played ? `<span class="season-prog"><i style="width:${Math.round((n - s.UserData.UnplayedItemCount) / n * 100)}%"></i></span>` : ''}${s.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}</a>`; }).join('')}</div>
     <div class="episodes ${settings.app.covers ? 'big' : 'compact'}">${eps.map((e) => { const tp = tpInfo(e); return `<div class="ep" data-id="${e.Id}">
       ${settings.app.covers ? `<button class="card" data-play="${e.Id}" style="cursor:pointer"${tp ? ` data-tp="${esc(JSON.stringify(tp))}"` : ''}><div class="art">${jf.img(e, 'Thumb', 640) ? `<img loading="lazy" src="${esc(jf.img(e, 'Thumb', 640))}" alt="">` : `<span class="ph">${e.IndexNumber ?? ''}</span>`}<span class="tp"></span><span class="num">${e.IndexNumber ?? ''}</span>${e.RunTimeTicks ? `<span class="len">${esc(fmtRuntime(e.RunTimeTicks))}</span>` : ''}${e.UserData?.PlayedPercentage ? `<span class="bar"><i style="width:${e.UserData.PlayedPercentage}%"></i></span>` : ''}${e.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}<span class="play-over"><span>${icon('play')}</span></span></div></button>` : `<button class="icon-btn play-sm" data-play="${e.Id}" title="Play">${icon('play')}</button>`}
       <div><h4>${e.IndexNumber ?? ''}. ${esc(e.Name)}</h4><p>${esc(e.Overview || '')}</p><small style="color:var(--dim)">${esc([fmtRuntime(e.RunTimeTicks), e.PremiereDate ? new Date(e.PremiereDate).toLocaleDateString() : ''].filter(Boolean).join(' · '))}</small></div>

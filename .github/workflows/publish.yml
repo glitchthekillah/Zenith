@@ -23,8 +23,8 @@ jobs:
           notes="release-notes/$TAG.md"; if [ ! -f "$notes" ]; then echo "${TAG#v}" > /tmp/notes.md; notes=/tmp/notes.md; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             [ ${#files[@]} -gt 0 ] && gh release upload "$TAG" "${files[@]}" --clobber
-            gh release edit "$TAG" --notes-file "$notes" --title "${TAG#v}"
+            gh release edit "$TAG" --notes-file "$notes" --title "Zenithfin ${TAG#v}"
           else
-            gh release create "$TAG" "${files[@]}" --title "${TAG#v}" --notes-file "$notes" --latest --verify-tag
+            gh release create "$TAG" "${files[@]}" --title "Zenithfin ${TAG#v}" --notes-file "$notes" --latest --verify-tag
           fi
           echo "Published $TAG with ${#files[@]} files"
