@@ -215,7 +215,7 @@
 :root[data-style=marathon] .pl-btn.play{background:var(--m-acc);color:var(--m-ink);clip-path:var(--cut-s)}
 :root[data-style=marathon] .pl-menu,:root[data-style=marathon] .pl-next,:root[data-style=marathon] .pl-skip{background:var(--m-ink);border:1px solid var(--m-acc);backdrop-filter:none;box-shadow:6px 6px 0 rgba(200,255,30,.35)}
 :root[data-style=marathon] .pl-menu h4{font:600 10px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--m-acc)}
-:root[data-style=marathon] .pl-resume{background:var(--m-acc);color:var(--m-ink);font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em}
+:root[data-style=marathon] .pl-resume{background:none;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em}
 
 /* ---- Motion: things snap in with a few glitch frames instead of fading ---- */
 :root[data-style=marathon] #view>*{animation:m-enter .34s steps(1) both}
