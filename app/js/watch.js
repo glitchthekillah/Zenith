@@ -164,7 +164,7 @@ route('home', () => defer(async (publish, alive) => {
     // Continue watching = things you stopped partway through + the next episode of shows you're watching,
     // dated by when you last watched that show so they sit in the right order
     tasks.push(stream(async () => {
-      const [r, n, h] = await Promise.all([jf.resume(40), jf.nextUp(20).catch(() => []), jf.recentlyPlayed(80).catch(() => [])]);
+      const [r, n, h] = await Promise.all([jf.resume(40), jf.nextUp(20).catch(() => []), Promise.resolve().then(() => jf.recentlyPlayed(80)).catch(() => [])]);
       const when = new Map(); h.forEach((e) => { if (e.SeriesId && !when.has(e.SeriesId)) when.set(e.SeriesId, e.UserData?.LastPlayedDate); });
       (n.Items || n).forEach((e) => { e._next = true; e.UserData = { ...(e.UserData || {}), LastPlayedDate: e.UserData?.LastPlayedDate || when.get(e.SeriesId) || 0 }; });
       h.forEach((e) => { e._hist = true; });
