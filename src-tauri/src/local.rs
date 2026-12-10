@@ -58,6 +58,8 @@ pub async fn library_add(app: AppHandle) -> Result<Option<Library>, String> {
 }
 
 // Opens a library file in the system's own app for it (only files a scan found)
+pub fn path_of(app: &AppHandle, id: &str) -> Option<String> { app.state::<Local>().0.lock().ok().and_then(|l| l.entries.iter().find(|e| e.id == id).map(|e| e.path.clone())) }
+
 #[tauri::command]
 pub fn library_open(app: AppHandle, id: String) -> bool {
     let path = app.state::<Local>().0.lock().ok().and_then(|l| l.entries.iter().find(|e| e.id == id).map(|e| e.path.clone()));

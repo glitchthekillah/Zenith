@@ -25,6 +25,7 @@
     forget: (origin) => invoke('http_forget', { origin: origin || null }),
     info: () => invoke('info'),
     crashTake: () => invoke('crash_take'),
+    convertPrepare: (id) => invoke('convert_prepare', { id }),
     audioOpen: (rate) => invoke('audio_open', {rate}),
     audioWrite: (id, generation, samples) => invoke('audio_write', {id, generation, samples}),
     audioFlush: (id, generation) => invoke('audio_flush', {id, generation}),

@@ -48,6 +48,7 @@ export const isOpen = () => !!S;
 const LOCAL_BASE = /Windows|Android/i.test(navigator.userAgent) ? 'http://zlocal.localhost' : 'zlocal://localhost';
 function localPlayback(e) {
   // Linux plays through GStreamer, which reads the file itself; elsewhere the app's own file protocol serves it
+  if (e._convert) return { url: `http://127.0.0.1:${e._convert.port}/convert/${e.id}?t=`, hls: false, stream: true, method: 'DirectPlay', source: { Id: e.id, Container: 'mp4', MediaStreams: [] }, playSessionId: '', subtitles: [], audio: [], video: null, defaultAudio: undefined, defaultSub: -1 };
   const url = desktop?.nativeVideo ? 'file://' + encodeURI(e.path.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F') : `${LOCAL_BASE}/file/${e.id}`;
   const subtitles = (e.subs || []).map((x, i) => ({ index: 1000 + i, label: x.label || 'Subtitles', lang: x.lang || '', forced: /forced/i.test(x.label), isDefault: false, external: true, textBased: true, url: `${LOCAL_BASE}/sub/${e.id}.${i}`, local: true }));
   return { url, hls: false, method: 'DirectPlay', source: { Id: e.id, Container: (e.path.split('.').pop() || '').toLowerCase(), MediaStreams: [] }, playSessionId: '', subtitles, audio: [], video: null, defaultAudio: undefined, defaultSub: -1 };
@@ -252,7 +253,7 @@ async function load(at = 0) {
     if ((a !== (was ?? pb.defaultAudio) && (pb.hls || (!canSwitchAudio && !desktop?.nativeVideo))) || (!S.subTextOk && !desktop?.nativeVideo)) return load(at);
   }
   // A converted stream starts at the requested time; a direct file starts at 0
-  S.offset = pb.hls ? at : 0;
+  S.offset = pb.hls || pb.stream ? at : 0;
   if (S.audio == null) S.audio = pb.defaultAudio ?? pb.audio[0]?.index ?? null;
   if (desktop?.nativeVideo) {
     try {
@@ -307,8 +308,8 @@ async function load(at = 0) {
       hls.loadSource(pb.url); hls.attachMedia(v);
     } else { v.src = pb.url; v.addEventListener('loadedmetadata', () => { if (at && S?.item.RunTimeTicks && v.duration > S.item.RunTimeTicks / 1e7 - at + 30) { S.offset = 0; v.currentTime = at; applySubtitles(); } }, { once: true }); } // Safari plays HLS natively
   } else {
-    v.src = pb.url;
-    v.addEventListener('loadedmetadata', () => { if (at) v.currentTime = at; pickFileAudio(); }, { once: true });
+    v.src = pb.stream ? pb.url + (at || 0).toFixed(1) : pb.url;
+    v.addEventListener('loadedmetadata', () => { if (at && !pb.stream) v.currentTime = at; pickFileAudio(); }, { once: true });
   }
   S.audioOut = attachNativeAudio(v, desktop, S.nativeAudioWanted);
   v.play().catch(() => paintPlay());
@@ -494,7 +495,7 @@ function seekTo(t) {
   const d = duration();
   t = Math.max(0, Math.min(d ? d - 1 : t, t));
   // In a converted stream, jumping outside what's loaded restarts the stream there
-  if (S.pb?.hls) {
+  if (S.pb?.hls || S.pb?.stream) {
     const local = t - S.offset, v = S.v;
     const inBuffer = [...Array(v.buffered.length).keys()].some((i) => local >= v.buffered.start(i) - 1 && local <= v.buffered.end(i) + 30);
     if (local >= 0 && inBuffer) v.currentTime = local; else load(t);
@@ -717,6 +718,16 @@ async function fail(e) {
   const source = S.pb?.source || S.item.MediaSources?.[0];
   // The original file wouldn't decode here: try once more through the server's repackaged stream
   if ((e?.code === 3 || e?.code === 4) && !S.useStream && !S.pb?.hls && !S.item._local) { S.useStream = true; return load(pos()); }
+  // A file on this computer the built-in player can't decode: convert it on the fly with ffmpeg (fetched once if missing)
+  if ((e?.code === 3 || e?.code === 4) && S.item._local && !S.item._local._convert && desktop?.convertPrepare) {
+    const at = pos(); spin(true); flash('Converting this file so it can play here. The first time, Zenithfin downloads its video converter (about 200 MB).');
+    try {
+      const info = await desktop.convertPrepare(S.item._local.id);
+      if (S !== session || S.loadEpoch !== epoch) return;
+      S.item._local._convert = info; if (!S.item.RunTimeTicks && info.duration) S.item.RunTimeTicks = Math.round(info.duration * 1e7);
+      return load(at);
+    } catch (err) { if (S !== session) return; spin(false); e = new Error(String(err?.message || err)); }
+  }
   const details = playbackFailure(e, native?.platform, source);
   // Keep failures local and actionable without requesting server conversion.
   const el = root();
