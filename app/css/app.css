@@ -1775,7 +1775,8 @@ dialog.modal:has(.czed) .modal-x{z-index:3;top:12px;right:12px;background:rgba(0
 .tog span{width:36px;height:20px;border-radius:99px;background:rgba(255,255,255,.14);position:relative;transition:background .2s;flex:none}
 .tog span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s var(--ease)}
 .tog input:checked+span{background:var(--grad)}.tog input:checked+span::after{transform:translateX(16px)}.tog input:focus-visible+span{box-shadow:0 0 0 3px rgba(var(--amber-rgb),.3)}
-.czed-foot{display:flex;align-items:center;gap:8px;padding:14px 24px 20px;border-top:1px solid var(--line)}.czed-foot .sp{flex:1}
+.czed-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px 24px 20px;border-top:1px solid var(--line)}.czed-foot .sp{flex:1}
+@media (max-width:560px){.czed-foot{padding:14px 16px 18px}.czed-foot .sp{display:none}.czed-foot .btn{flex:1 1 auto;justify-content:center;padding-inline:12px;letter-spacing:.06em}.czed-foot .btn:last-child{flex-basis:100%}}
 .btn.danger{color:var(--bad)}.btn.danger:hover{background:rgba(255,107,122,.12)}
 @media (max-width:620px){.czed-row,.czed-row.three{grid-template-columns:1fr}.czed-cv{width:70px}}
 .cz-rail{top:calc(var(--mus-top,92px) + 4px);z-index:1}

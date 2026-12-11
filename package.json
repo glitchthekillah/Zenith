@@ -1,6 +1,6 @@
 {
   "name": "zenith",
-  "version": "0.3.23",
+  "version": "0.3.24",
   "description": "Watch, read and request from your own Jellyfin, Kavita and Seerr servers. One app, with picture in picture.",
   "scripts": {
     "start": "tauri dev",
