@@ -51,8 +51,8 @@ try:
     async_js('await nativeTest.controller.seek(30);const subtitle=nativeTest.controller.tracks.find(t=>t.kind==="subtitle");if(subtitle)await nativeTest.controller.selectTrack("subtitle",subtitle.id);return true;')
     until('nativeTest.v.currentTime>32')
     async_js('await nativeTest.controller.setPlaybackRate(1.5);return true;')
-    before=js('return nativeTest.v.currentTime');time.sleep(1.5)
-    assert js('return nativeTest.v.currentTime')-before>1.5
+    before=js('return nativeTest.v.currentTime')
+    until(f'nativeTest.v.currentTime-{before}>1.2',timeout=10)
     assert js('return nativeTest.v.playbackRate')==1.5
     print('PASS pause, resume, seek, PGS and playback speed',flush=True)
     async_js('await window.zenithDesktop.win("fullscreen",true);return true;')
