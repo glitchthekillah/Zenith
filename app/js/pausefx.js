@@ -90,6 +90,119 @@ function liquid(btn) {
   };
 }
 
+// ---------- Frostfall: snowballs ----------
+// Pausing: snowballs are thrown in from all sides and pack into one big fluffy snowball, and a lump of coal shaped
+// like a play button settles into its middle. Resuming: the coal cracks (the cracks glow like embers), then breaks
+// into pieces and grit that tumble down under gravity with a puff of ash; the snow turns to water and spreads out
+// and away the way the Zenith liquid pool does.
+function snowball(btn) {
+  const id = 'pf' + uid++;
+  btn.innerHTML = `<svg class="pfx pfx-snow" viewBox="-150 -150 300 300" aria-hidden="true"><defs>
+   <filter id="${id}f" filterUnits="userSpaceOnUse" x="-95" y="-95" width="190" height="190"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="11" xChannelSelector="R" yChannelSelector="G"/></filter>
+   <filter id="${id}p" filterUnits="userSpaceOnUse" x="-95" y="-95" width="190" height="190" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".028 .07" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 10 -5.4"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+   <filter id="${id}g" filterUnits="userSpaceOnUse" x="-1000" y="-700" width="2000" height="1400"><feGaussianBlur in="SourceGraphic" stdDeviation="6"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 24 -11"/></filter>
+   <radialGradient id="${id}s" cx="64%" cy="28%" r="85%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f3f7fd"/><stop offset=".75" stop-color="#d3e2f5"/><stop offset="1" stop-color="#9dbbe2"/></radialGradient>
+   <radialGradient id="${id}h" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#6f8fbd"/><stop offset=".7" stop-color="#9fbbe0"/><stop offset="1" stop-color="#c9daf0"/></radialGradient>
+   <linearGradient id="${id}w" gradientUnits="userSpaceOnUse" x1="-60" y1="-60" x2="60" y2="60"><stop offset="0" stop-color="#d9efff"/><stop offset=".55" stop-color="#8cc4f2"/><stop offset="1" stop-color="#4f8fd6"/></linearGradient></defs>
+   <g class="wt" filter="url(#${id}g)" fill="url(#${id}w)" opacity="0"><circle class="core" r="0"/></g>
+   <g class="sb" opacity="0"><ellipse class="gsh" fill="none"/><g filter="url(#${id}f)"><circle class="c" fill="url(#${id}s)" r="0"/><g filter="url(#${id}p)" opacity=".75"><circle class="c2" fill="#fff" r="0"/></g><circle class="o" fill="none" stroke="#1f3a66" stroke-width="3" r="0"/></g><g class="spk" fill="#fff"></g><g class="base" filter="url(#${id}f)" fill="url(#${id}s)" stroke="#1f3a66" stroke-width="2.4"></g><g class="hole" filter="url(#${id}f)"></g></g>
+   <g class="th" fill="url(#${id}s)" stroke="#2b3c5c" stroke-width="1.6"></g>
+   <g class="ash" fill="#8b8f99"></g>
+   <g class="coal" opacity="0"></g><g class="lips" fill="#f7fafe" opacity="0"></g></svg><span>Paused</span>`;
+  const svg = btn.firstElementChild, q1 = (c) => svg.querySelector(c);
+  const gsh = q1('.gsh'), spk = q1('.spk'), base = q1('.base'), hole = q1('.hole'), lips = q1('.lips');
+  const ball = q1('.c'), patch = q1('.c2'), rim = q1('.o'), sbG = q1('.sb'), wt = q1('.wt'), core = q1('.core'), th = q1('.th'), ashG = q1('.ash'), coalG = q1('.coal');
+  const thrown = [...Array(14)].map((_, i) => ({ e: mk(th, 'circle', { r: 0 }), a: (i / 14) * 6.283 + R(-.2, .2), D: R(260, 420), s: R(9, 17), d: R(0, .5), arc: R(-60, 60) }));
+  const buds = [...Array(20)].map(() => ({ e: mk(wt, 'circle', { r: 0 }) }));
+  // The coal: a lumpy play triangle cut into twelve facets, which are also the pieces it breaks into
+  const V = [[-24 + R(-2, 2), -31 + R(-2, 2)], [33 + R(-2, 2), R(-2, 2)], [-24 + R(-2, 2), 31 + R(-2, 2)]], C = [-5 + R(-2, 2), R(-2, 2)];
+  const mid = (p, q, k = .5) => [p[0] + (q[0] - p[0]) * k + R(-2.5, 2.5), p[1] + (q[1] - p[1]) * k + R(-2.5, 2.5)];
+  const M = [mid(V[0], V[1]), mid(V[1], V[2]), mid(V[2], V[0])], E = [V[0], M[0], V[1], M[1], V[2], M[2]];
+  const FACETS = []; E.forEach((p, i) => { const q = E[(i + 1) % 6], h = mid(p, C, R(.4, .6)), g = mid(q, C, R(.4, .6)); FACETS.push([p, q, g, h], [h, g, C]); });
+  const SH = ['#3a3d4a', '#2f323d', '#353845', '#2a2d37', '#313441', '#282a34', '#383b48', '#2c2e39', '#4a4d5b', '#30323e', '#363946', '#2b2d38'];
+  const pieces = FACETS.map((f, i) => { const e = mk(coalG, 'polygon', { points: f.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' '), fill: SH[i], stroke: SH[i], 'stroke-width': '3.5', 'stroke-linejoin': 'round' });
+    const cx = f.reduce((t, p) => t + p[0], 0) / f.length, cy = f.reduce((t, p) => t + p[1], 0) / f.length, a = Math.atan2(cy - C[1], cx - C[0]);
+    return { e, cx, cy, vx: Math.cos(a) * R(50, 130), vy: Math.sin(a) * R(40, 110) - R(60, 120), spin: R(-320, 320), fade: R(.55, .9) }; });
+  // Crack lines along the facet edges, which glow before the coal comes apart
+  const cracks = mk(coalG, 'path', { d: FACETS.map((f) => 'M' + f.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L') + 'Z').join(''), fill: 'none', stroke: '#ff8a3c', 'stroke-width': '1.6', 'stroke-linejoin': 'round', opacity: 0 });
+  // The hollow the coal sits in, a little bigger than the coal and in shade
+  const out = (p, k) => [C[0] + (p[0] - C[0]) * k, C[1] + (p[1] - C[1]) * k];
+  mk(hole, 'polygon', { points: E.map((p) => out(p, 1.2).map((v) => v.toFixed(1)).join(',')).join(' '), fill: 'url(#' + id + 'h)', 'stroke-linejoin': 'round', stroke: '#9fbbe0', 'stroke-width': '6' });
+  // Snow lapping over the coal's top edges
+  [[V[0], M[0], .3, 9, 5], [V[0], M[0], .75, 7, 4.5], [M[0], V[1], .45, 8, 4.5], [V[1], M[1], .15, 6, 4]].forEach(([p, q, k, rx, ry]) => {
+    const x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k, ang = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+    mk(lips, 'ellipse', { cx: x.toFixed(1), cy: (y - 1).toFixed(1), rx, ry, transform: `rotate(${ang.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})` }); });
+  // Sparkles on the shaded side
+  [[-40, 18, 3.2, 2], [-45, 26, 1.6, 1.4], [-36, 36, 1.4, 1.2], [44, 16, 2.6, 1.8], [40, 32, 1.4, 1.2], [-12, 46, 2.2, 1.6]].forEach(([x, y, rx, ry]) => mk(spk, 'ellipse', { cx: x, cy: y, rx, ry, transform: `rotate(-30 ${x} ${y})` }));
+  const glint = mk(coalG, 'path', { d: `M${(V[0][0] + 6).toFixed(1)} ${(V[0][1] + 10).toFixed(1)}L${(C[0] - 2).toFixed(1)} ${(C[1] - 6).toFixed(1)}`, stroke: '#8a8d9c', 'stroke-width': '2', fill: 'none', 'stroke-linecap': 'round', opacity: .8 });
+  const grit = [...Array(16)].map(() => ({ e: mk(coalG, 'circle', { r: 0, fill: '#1b1b20' }) }));
+  const ash = [...Array(6)].map(() => ({ e: mk(ashG, 'circle', { r: 0 }) }));
+  const slow = watcher(); let gaveUp = false;
+  let mode = 'gone', p = 0, q = 0, qT = 0, brk = 0, hover = 0, hoverT = 0, last = performance.now(), t0 = last, raf = 0, timers = [];
+  btn.onmouseenter = () => (hoverT = 1); btn.onmouseleave = () => (hoverT = 0);
+  const rate = (a, b, sp, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), dt * sp);
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const BIG = 58, sizeOf = (r) => { ball.setAttribute('r', r.toFixed(2)); patch.setAttribute('r', r.toFixed(2)); rim.setAttribute('r', r.toFixed(2)); const k = Math.min(1, r / BIG);
+    gsh.setAttribute('rx', (r * 1.15).toFixed(1)); gsh.setAttribute('ry', (r * .22).toFixed(1)); gsh.setAttribute('cy', (r * .98).toFixed(1));
+    [spk, base].forEach((g) => { g.setAttribute('opacity', sm((k - .85) / .15).toFixed(3)); g.setAttribute('transform', `scale(${k.toFixed(3)})`); }); };
+  const hideAll = () => { sizeOf(0); lips.setAttribute('opacity', 0); sbG.setAttribute('opacity', 0); wt.setAttribute('opacity', 0); coalG.setAttribute('opacity', 0); ashG.setAttribute('opacity', 0); thrown.forEach((b) => b.e.setAttribute('r', 0)); };
+  function frame(n) {
+    const dt = Math.min(0.05, (n - last) / 1000); last = n; const t = (n - t0) / 1000;
+    hover += ((mode === 'packed' ? hoverT : 0) - hover) * Math.min(1, dt * 4);
+    if (mode === 'pack' || mode === 'packed') {
+      if (mode === 'pack') { p = rate(p, 1, 0.6, dt); if (p >= 1) mode = 'packed'; }
+      let got = 0;
+      thrown.forEach((b) => { const l = Math.min(1, Math.max(0, (p - b.d) / .45)); if (l >= 1) { got++; b.e.setAttribute('r', 0); return; }
+        const e = eio(l), r = b.D * (1 - e), x = Math.cos(b.a) * r - Math.sin(b.a) * b.arc * Math.sin(Math.PI * e), y = Math.sin(b.a) * r + Math.cos(b.a) * b.arc * Math.sin(Math.PI * e);
+        setC(b.e, x, y, l > 0 ? b.s : 0); });
+      sizeOf(BIG * Math.sqrt(got / thrown.length) * (1 + .03 * Math.sin(t * 2.2) + hover * .05));
+      sbG.setAttribute('opacity', 1); wt.setAttribute('opacity', 0); ashG.setAttribute('opacity', 0);
+      q = rate(q, qT, 2.2, dt); const Q = eo(q);
+      pieces.forEach((s) => { s.e.setAttribute('transform', ''); s.e.setAttribute('opacity', 1); }); grit.forEach((g) => g.e.setAttribute('r', 0));
+      cracks.setAttribute('opacity', 0); glint.setAttribute('opacity', 1);
+      coalG.setAttribute('transform', `translate(0 ${(-24 * (1 - Q)).toFixed(2)}) scale(${(.4 + .6 * Q).toFixed(3)})`); coalG.setAttribute('opacity', Q.toFixed(3));
+      hole.setAttribute('opacity', Q.toFixed(3)); lips.setAttribute('opacity', sm((q - .6) / .4).toFixed(3));
+      coalG.style.filter = hover > .02 ? `drop-shadow(0 0 ${(8 * hover).toFixed(1)}px rgba(255,120,40,${(.8 * hover).toFixed(2)}))` : '';
+    } else if (mode === 'melt') {
+      brk += dt;
+      // Coal: 0.25 s of glowing cracks and a small shudder, then the pieces fall away under gravity with grit and ash
+      const crackK = sm(brk / .18), go = Math.max(0, brk - .25);
+      cracks.setAttribute('opacity', (crackK * (1 - sm(go / .3))).toFixed(3)); glint.setAttribute('opacity', 0);
+      coalG.setAttribute('transform', go > 0 ? '' : `translate(${(R(-1, 1) * crackK).toFixed(2)} 0)`);
+      pieces.forEach((s) => { const x = s.vx * go, y = s.vy * go + 420 * go * go;
+        s.e.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(s.spin * go).toFixed(0)} ${s.cx.toFixed(1)} ${s.cy.toFixed(1)})`); s.e.setAttribute('opacity', Math.max(0, 1 - go / s.fade).toFixed(3)); });
+      grit.forEach((g) => { if (go <= 0) { g.e.setAttribute('r', 0); return; } setC(g.e, g.x + g.vx * go, g.y + g.vy * go + 520 * go * go, g.r * Math.max(0, 1 - go / .7)); });
+      ashG.setAttribute('opacity', (go > 0 ? .35 * (1 - sm(go / .9)) : 0).toFixed(3));
+      ash.forEach((d) => setC(d.e, d.x + d.vx * go, d.y - 18 * go, go > 0 ? d.r * (1 + 2.2 * eo(go / .9)) : 0));
+      // Snow to water: the snowball fades into a pool of water of the same size, which then spreads and breaks up
+      const m = sm(brk / .5), size = BIG;
+      sizeOf(size); sbG.setAttribute('opacity', (1 - m).toFixed(3)); lips.setAttribute('opacity', (1 - sm(brk / .2)).toFixed(3));
+      const bt = Math.max(0, brk - .35);
+      core.setAttribute('r', (size * (1 - sm(bt / 1))).toFixed(2));
+      buds.forEach((d) => { const age = bt - d.delay; if (age < 0) { d.e.setAttribute('r', 0); return; } const dr = Math.exp(-dt * 2.4); d.vx *= dr; d.vy *= dr; d.x += d.vx * dt; d.y += d.vy * dt; setC(d.e, d.x, d.y, d.r0 * sm(age / .25) * Math.max(0, 1 - age / 1.6)); });
+      wt.setAttribute('opacity', (Math.min(1, m * 1.3) * (1 - sm((brk - 1.4) / 1.1))).toFixed(3));
+      if (brk > 2.6) { mode = 'gone'; p = 0; hideAll(); }
+    } else hideAll();
+    if (!gaveUp && mode === 'pack' && slow(n)) { gaveUp = true; btn._pfx = null; set(btn, true); return; }
+    raf = mode === 'gone' ? 0 : requestAnimationFrame(frame);
+  }
+  const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  hideAll();
+  return {
+    show() { timers.forEach(clearTimeout); timers = []; if (reduce()) { p = q = qT = 1; mode = 'packed'; run(); return; } p = 0; q = 0; qT = 0; mode = 'pack'; run(); later(1150, () => (qT = 1)); },
+    hide() {
+      timers.forEach(clearTimeout); timers = []; if (mode === 'gone') return;
+      if (reduce()) { mode = 'gone'; hideAll(); return; }
+      mode = 'melt'; brk = 0; coalG.style.filter = ''; core.setAttribute('r', BIG);
+      buds.forEach((d, i) => { const a = (i / buds.length) * 6.283 + Math.random() * .3, sp = R(35, 105); d.x = Math.cos(a) * 14; d.y = Math.sin(a) * 14; d.vx = Math.cos(a) * sp; d.vy = Math.sin(a) * sp; d.r0 = R(4, 13); d.delay = R(0, .2); });
+      grit.forEach((g) => { const a = R(0, 6.283), sp = R(60, 200); g.x = C[0] + R(-14, 14); g.y = C[1] + R(-14, 14); g.vx = Math.cos(a) * sp; g.vy = Math.sin(a) * sp - 80; g.r = R(.8, 2.2); });
+      ash.forEach((d) => { d.x = R(-16, 16); d.y = R(-10, 10); d.vx = R(-20, 20); d.r = R(6, 12); });
+      run();
+    },
+    stop() { timers.forEach(clearTimeout); cancelAnimationFrame(raf); raf = 0; },
+  };
+}
+
 // ---------- Marathon, Phantom, Codec, Atelier: ring + disc ----------
 const RING = {
   marathon: '<path d="M2 18V2h16M70 2h16v16M86 70v16H70M18 86H2V70"/>',
@@ -122,7 +235,7 @@ export function set(btn, visible) {
   const L = lite(), css = getComputedStyle(document.documentElement), pal = ['--btn1', '--btn2', '--m-acc'].map((v) => css.getPropertyValue(v).trim()).join();
   if (!btn._pfx || btn._pfx.st !== st || btn._pfx.lite !== L || btn._pfx.pal !== pal) {
     btn._pfx?.fx.stop(); btn.dataset.fx = L ? 'plain' : st; btn.style.visibility = '';
-    btn._pfx = { st, lite: L, pal, fx: L ? plain(btn) : st === 'zenith' ? liquid(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
+    btn._pfx = { st, lite: L, pal, fx: L ? plain(btn) : st === 'zenith' ? liquid(btn) : st === 'frostfall' ? snowball(btn) : ringed(btn, RING[st] ? st : 'atelier'), on: false };
   }
   btn.hidden = false;
   btn.classList.toggle('on', !!visible); btn.setAttribute('aria-hidden', visible ? 'false' : 'true'); btn.tabIndex = visible ? 0 : -1;

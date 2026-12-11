@@ -1,0 +1,155 @@
+/* ZENITH // STYLE PRESET 06 : "FROSTFALL" — the Christmas style. A cold night in a blizzard (drawn by sky.js),
+   frosted glass panels, ice-white serif headings, and one warm accent:
+   berry red. Dark only: light mode keeps the same night. */
+:root[data-style=frostfall],:root[data-style=frostfall][data-theme=light]{--f-ice:#bfe4ff;--f-berry:#e0364a;--f-berry2:#b81f33;
+  --bg:#060a11;--text:#eef6ff;--mute:#9fb4cb;--dim:#62758c;--line:rgba(200,228,255,.14);--line2:rgba(200,228,255,.28);
+  --glass:rgba(150,190,235,.07);--glass2:rgba(150,190,235,.1);--blur:blur(14px) saturate(1.2);--panel:rgba(14,22,34,.78);--well:rgba(6,10,17,.6);
+  --amber:var(--f-ice);--gold2:var(--f-ice);--pink:var(--f-berry);--hl-text:var(--f-ice);--btn1:var(--f-berry);--btn2:var(--f-berry);--btn-ink:#fff;
+  --grad:var(--text);--grad3:var(--text);--amber-rgb:191,228,255;--pink-rgb:224,54,74;
+  --f-frost:radial-gradient(75% 70% at 50% 50%,transparent 45%,rgba(226,239,255,.10) 72%,rgba(236,245,255,.30) 100%),radial-gradient(35% 45% at 0 100%,rgba(240,247,255,.22),transparent 75%),radial-gradient(35% 45% at 100% 100%,rgba(240,247,255,.18),transparent 75%),radial-gradient(30% 35% at 0 0,rgba(240,247,255,.14),transparent 75%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .92 0 0 0 0 .96 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23f)'/%3E%3C/svg%3E");
+  --f-frame:#3d2814;--f-frame2:#4f341b;
+  --disp:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;color-scheme:dark}
+:root[data-style=frostfall] .sky{background:var(--bg)!important}
+:root[data-style=frostfall] .sky i,:root[data-style=frostfall] .sky .sky-img{display:none!important}
+
+:root[data-style=frostfall] .top{background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur)}
+:root[data-style=frostfall] .brand .orb{display:none}
+:root[data-style=frostfall] .brand b{font:italic 400 26px/1 var(--disp);letter-spacing:-.01em;text-transform:none;background:none;-webkit-text-fill-color:currentColor;color:var(--text)}
+:root[data-style=frostfall] .brand b::after{content:'.';font-style:normal;color:var(--f-berry)}
+:root[data-style=frostfall] .navlink{font:600 11px/1 Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);border-radius:999px}
+:root[data-style=frostfall] .navlink.on{color:var(--text)!important;background:rgba(191,228,255,.12)!important}
+:root[data-style=frostfall] .top .field{background:rgba(10,18,30,.35);border:1px solid var(--line);border-radius:999px}
+:root[data-style=frostfall] .me,:root[data-style=frostfall] .av-letter{background:var(--f-berry)!important;color:#fff!important}
+
+:root[data-style=frostfall] .btn{border-radius:999px;border:1px solid var(--line2);background:rgba(191,228,255,.08);color:var(--text);font:600 12px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;transition:transform .16s ease-out,background .2s ease}
+:root[data-style=frostfall] .btn:active{transform:scale(.97)}
+:root[data-style=frostfall] .btn.gold,:root[data-style=frostfall] .btn.primary{background:var(--f-berry);border-color:var(--f-berry);color:#fff;box-shadow:0 8px 24px rgba(224,54,74,.35)}
+:root[data-style=frostfall] .btn.gold:hover,:root[data-style=frostfall] .btn.primary:hover{background:var(--f-berry2);border-color:var(--f-berry2)}
+:root[data-style=frostfall] .chip{border-radius:999px;border:1px solid var(--line);background:rgba(191,228,255,.05);font:600 11.5px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+:root[data-style=frostfall] .chip.on{background:rgba(191,228,255,.16);border-color:var(--line2);color:var(--text)}
+
+:root[data-style=frostfall] .kicker{font:700 10.5px/1 Inter,sans-serif!important;letter-spacing:.34em!important;text-transform:uppercase;color:var(--f-ice)!important;background:none}
+:root[data-style=frostfall] .kicker::before{content:''!important;display:inline-block!important;width:7px;height:7px;margin-right:10px;background:var(--f-berry)!important;transform:rotate(45deg);border-radius:0!important}
+:root[data-style=frostfall] h1,:root[data-style=frostfall] h2,:root[data-style=frostfall] .row-head h3,:root[data-style=frostfall] .card b{font-family:var(--disp);font-weight:400;font-style:italic;letter-spacing:-.01em}
+:root[data-style=frostfall] .hello,:root[data-style=frostfall] .panel,:root[data-style=frostfall] .set-card,:root[data-style=frostfall] .srv-card,:root[data-style=frostfall] dialog.modal{background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--blur)}
+:root[data-style=frostfall] .hello-text h1{font:italic 400 clamp(34px,4vw,58px)/1 var(--disp);text-shadow:0 0 30px rgba(191,228,255,.25)}
+:root[data-style=frostfall] .hello-text h1 span,:root[data-style=frostfall] .hello-text h1 em,:root[data-style=frostfall] .hello-text h1 b{color:var(--f-ice);-webkit-text-fill-color:currentColor;background:none}
+:root[data-style=frostfall] .hero{border:1px solid var(--line)}
+:root[data-style=frostfall] .hero::after{background:linear-gradient(90deg,rgba(6,10,17,.92) 0,rgba(6,10,17,.55) 45%,transparent 78%),linear-gradient(0deg,rgba(6,10,17,.7),transparent 45%)!important}
+:root[data-style=frostfall] .hero h1,:root[data-style=frostfall] .detail h1{text-shadow:0 0 30px rgba(191,228,255,.25)}
+:root[data-style=frostfall] .hero p{color:var(--mute)}
+
+:root[data-style=frostfall] .row-head h3{font-size:28px}
+:root[data-style=frostfall] .row-head h3::before{width:7px!important;height:7px!important;border-radius:0!important;background:var(--f-berry)!important;transform:rotate(45deg);vertical-align:5px!important}
+:root[data-style=frostfall] .row-head h3::after{background:linear-gradient(90deg,rgba(191,228,255,.35),transparent)!important}
+:root[data-style=frostfall] .row-head a{color:var(--f-ice);font:600 11px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase}
+:root[data-style=frostfall] .arrow{background:var(--glass);border:1px solid var(--line2);backdrop-filter:var(--blur)}
+:root[data-style=frostfall] .card .art{border-radius:14px;border:1px solid var(--line)}
+:root[data-style=frostfall] .card:hover .art{border-color:var(--line2)}
+:root[data-style=frostfall] .card b{font-size:16px}
+:root[data-style=frostfall] .card small{font:600 10px Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+:root[data-style=frostfall] .card .bar i,:root[data-style=frostfall] .pl-seek .done{background:var(--f-berry)!important}
+:root[data-style=frostfall] .card .play-over span{background:var(--f-berry);color:#fff}
+
+:root[data-style=frostfall] .set-tabs button.on{background:rgba(191,228,255,.14);color:var(--text)}
+:root[data-style=frostfall] .switch input:checked+span{background:var(--f-berry)}
+:root[data-style=frostfall] .toast{background:var(--panel);border:1px solid var(--line2);backdrop-filter:var(--blur)}
+:root[data-style=frostfall] .pl-title b{font:italic 400 26px/1 var(--disp)}
+
+/* Snow piled on everything (drawn by js/frost.js): a cap per panel, card and button, with a soft shadow under it */
+.frost-cap{position:absolute;z-index:4;pointer-events:none;overflow:visible}
+
+.frost-cap .sh{fill:rgba(10,25,50,.45);transform:translateY(2.5px);filter:blur(1.6px)}
+@media print{.frost-cap{display:none}}
+
+/* Every box is a frosted window: square corners, a frame with a thin inner line, and frost creeping in from the
+   edges and corners over a faint crystal grain. Kept subtle so the content stays readable. */
+:root[data-style=frostfall] .top,:root[data-style=frostfall] .hello,:root[data-style=frostfall] .panel,:root[data-style=frostfall] .set-card,
+:root[data-style=frostfall] .srv-card,:root[data-style=frostfall] dialog.modal,:root[data-style=frostfall] .acc-card{
+  border-radius:0!important;border:12px solid var(--f-frame)!important;border-image:var(--f-wood) 12 stretch!important;outline:none;
+  background:var(--f-frost),var(--glass)!important;box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),inset 0 3px 5px rgba(0,0,0,.45),inset 0 0 30px 8px rgba(225,238,252,.16),0 12px 30px rgba(0,0,0,.45)!important}
+:root[data-style=frostfall] .hero{border-radius:0!important;border:12px solid var(--f-frame)!important;border-image:var(--f-wood) 12 stretch!important;box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),0 12px 30px rgba(0,0,0,.45)!important}
+:root[data-style=frostfall] .hero::after{background:var(--f-frost),linear-gradient(90deg,rgba(6,10,17,.92) 0,rgba(6,10,17,.55) 45%,transparent 78%),linear-gradient(0deg,rgba(6,10,17,.7),transparent 45%)!important}
+:root[data-style=frostfall] .card .art,:root[data-style=frostfall] .detail-in>.art{border-radius:0!important;border:7px solid var(--f-frame)!important;border-image:var(--f-wood) 12 stretch!important}
+:root[data-style=frostfall] .card .art::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:var(--f-frost);box-shadow:inset 0 0 18px 4px rgba(225,238,252,.22)}
+
+/* Its card in Settings > Look > Style */
+.sc-frostfall{background:radial-gradient(1.5px 1.5px at 20% 30%,#fff,transparent),radial-gradient(1.5px 1.5px at 70% 15%,#fff,transparent),radial-gradient(2px 2px at 45% 70%,rgba(255,255,255,.8),transparent),radial-gradient(1.5px 1.5px at 88% 60%,#fff,transparent),radial-gradient(1px 1px at 10% 85%,#fff,transparent),radial-gradient(120% 90% at 60% 20%,#3a4658,#0b1018)}
+.sc-frostfall i:nth-child(1){position:absolute;left:10px;right:10px;top:12px;height:14px;border:2px solid rgba(205,225,245,.5);background:rgba(150,190,235,.1);box-shadow:0 -3px 0 -1px #f1f7ff}
+.sc-frostfall i:nth-child(2){position:absolute;left:12px;top:36px;font:italic 400 20px/1.1 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#eef6ff}
+.sc-frostfall i:nth-child(2)::before{content:'Frostfall'}
+.sc-frostfall i:nth-child(2)::after{content:'Holiday pick';display:block;font:700 8px Inter,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#bfe4ff;margin-top:5px}
+.sc-frostfall i:nth-child(3){position:absolute;right:12px;top:36px;width:34%;height:64px;border:3px solid rgba(205,225,245,.5);background:radial-gradient(130% 130% at 50% 50%,transparent 50%,rgba(236,245,255,.25)),linear-gradient(160deg,#2b4a6e,#0c1624);box-shadow:0 -3px 0 -1px #f1f7ff}
+.sc-frostfall b{position:absolute;left:12px;bottom:14px;width:62px;height:18px;border-radius:999px;background:#e0364a}
+
+/* Boxes that clip their content keep clipping, but with room above them for the snow */
+:root[data-style=frostfall] .top,:root[data-style=frostfall] .hello,:root[data-style=frostfall] .hero,:root[data-style=frostfall] .card .art,:root[data-style=frostfall] .set-card,:root[data-style=frostfall] .panel{overflow:clip!important;overflow-clip-margin:border-box 48px}
+
+
+/* Library tiles: wooden windows onto each library, frosted at the edges; on hover the glass clears and lamplight warms it */
+:root[data-style=frostfall] .libtile{border-radius:0!important;border:10px solid var(--f-frame)!important;border-image:var(--f-wood) 12 stretch!important;overflow:visible!important;clip-path:inset(-60px -30px 0 -30px);
+  box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),inset 0 3px 5px rgba(0,0,0,.45),0 12px 30px rgba(0,0,0,.45)!important;transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+:root[data-style=frostfall] .libtile::after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--f-frost);box-shadow:inset 0 0 30px 8px rgba(225,238,252,.18)}
+:root[data-style=frostfall] .libtile .lt-ic{border-radius:0;background:rgba(191,228,255,.12);border:1px solid rgba(191,228,255,.35)}
+:root[data-style=frostfall] .libtile .lt-fan img{border-radius:2px}
+:root[data-style=frostfall] .libtile .lt-text b{font-style:italic;font-weight:400}
+
+/* "You rated" becomes a small framed plaque with snow on it, and Christmas stars */
+:root[data-style=frostfall] .cat-you{border-radius:0!important;border:4px solid var(--f-frame);border-image:var(--f-wood) 12 stretch!important;background:rgba(8,14,24,.82);padding:5px 8px 6px;overflow:visible}
+:root[data-style=frostfall] .cat-you small{font:700 8.5px Inter,sans-serif;letter-spacing:.22em;color:var(--f-ice)}
+:root[data-style=frostfall] .cat-you b{font:italic 400 16px/1 var(--disp);color:#fff}
+:root[data-style=frostfall] .cat-you .cz-stars svg{width:12px;height:12px;overflow:visible}
+:root[data-style=frostfall] .cat-you .cz-stars>span{gap:2px}
+:root[data-style=frostfall] .cat-you .cz-stars>span:first-child{color:rgba(191,228,255,.22)}
+:root[data-style=frostfall] .cat-you .cz-stars .on{color:#ffcf6b}
+
+/* Buttons: on hover the glass warms; the snow stays put */
+:root[data-style=frostfall] .btn:not(.primary):not(.gold):hover{background:rgba(255,190,120,.12);border-color:rgba(255,200,140,.45)}
+
+:root[data-style=frostfall] .libtile .lt-bg{overflow:hidden}
+:root[data-style=frostfall] .strip{padding-top:24px}
+
+/* Hover, Frostfall's own: you breathe on the window. The frost melts away from the centre outward, and warm
+   lamplight from inside the room glows up through the clearing. Nothing moves, so the snow stays exactly in place. */
+@property --f-melt{syntax:'<percentage>';inherits:false;initial-value:0%}
+:root[data-style=frostfall] .card .art::before,:root[data-style=frostfall] .libtile::after{
+  -webkit-mask:radial-gradient(circle at 50% 55%,transparent var(--f-melt),#000 calc(var(--f-melt) + 30%));mask:radial-gradient(circle at 50% 55%,transparent var(--f-melt),#000 calc(var(--f-melt) + 30%));
+  transition:--f-melt 1.1s cubic-bezier(.2,.7,.2,1)}
+:root[data-style=frostfall] .card:hover .art::before,:root[data-style=frostfall] .card:focus-visible .art::before,:root[data-style=frostfall] .libtile:hover::after{--f-melt:70%}
+:root[data-style=frostfall] .card .art::after{transition:box-shadow .8s ease}
+:root[data-style=frostfall] .card:hover .art,:root[data-style=frostfall] .card:focus-visible .art,:root[data-style=frostfall] .libtile:hover{transform:none!important;box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),0 12px 30px rgba(0,0,0,.45),0 0 34px rgba(255,165,80,.22)!important;transition:box-shadow .8s ease}
+:root[data-style=frostfall] .card:hover .art::after,:root[data-style=frostfall] .libtile:hover::before{box-shadow:inset 0 -30px 50px -20px rgba(255,170,90,.35)}
+:root[data-style=frostfall] .libtile:hover .lt-bg img{transform:scale(1.04);filter:saturate(1.15) brightness(.72) sepia(.15)}
+:root[data-style=frostfall] .libtile:hover .lt-fan img{transform:none}
+/* Buttons: frost creeps in around the inside edge, and the berry ones glow like a lit window */
+:root[data-style=frostfall] .btn{transition:box-shadow .5s ease,background .3s ease}
+:root[data-style=frostfall] .btn:not(.primary):not(.gold):hover{box-shadow:inset 0 0 14px 2px rgba(225,240,255,.3)}
+:root[data-style=frostfall] .btn.primary:hover,:root[data-style=frostfall] .btn.gold:hover{box-shadow:0 0 26px rgba(255,90,100,.55),inset 0 0 12px rgba(255,220,200,.35)}
+@media (prefers-reduced-motion:reduce){:root[data-style=frostfall] .card .art::before,:root[data-style=frostfall] .libtile::after{transition:none}}
+
+:root[data-style=frostfall] .ff-stars svg{overflow:visible}
+:root[data-style=frostfall] .ff-stars>span:first-child{color:rgba(191,228,255,.2)}
+:root[data-style=frostfall] .ff-stars>.on{color:#ffcf6b}
+/* The watched tick: a dark oak ring so it stands out on bright posters */
+:root[data-style=frostfall] .check{border:0!important;background:repeating-radial-gradient(circle at 42% 40%,var(--f-w2,#3d2814) 0 2px,var(--f-w1,#4f341b) 2px 3.5px,var(--f-w2,#3d2814) 3.5px 5px)!important;color:#f3ead9!important;box-shadow:inset 0 0 0 1.5px var(--f-w3,#24170a),0 2px 6px rgba(0,0,0,.5)!important}
+
+/* The wood picker reuses Marathon's accent buttons */
+:root[data-style=frostfall] .m-accent{border-radius:999px}
+:root[data-style=frostfall] .m-accent.on{border-color:var(--f-ice)!important;color:var(--text)!important;box-shadow:none!important;background:rgba(191,228,255,.1)}
+:root[data-style=frostfall] .m-accent i{border-radius:2px}
+
+:root[data-style=frostfall] .hero::after{background:radial-gradient(80% 75% at 50% 50%,transparent 42%,rgba(230,240,252,.16) 70%,rgba(240,247,255,.40) 100%),radial-gradient(30% 45% at 0 100%,rgba(240,247,255,.28),transparent 75%),radial-gradient(30% 45% at 100% 100%,rgba(240,247,255,.24),transparent 75%),radial-gradient(25% 35% at 100% 0,rgba(240,247,255,.18),transparent 75%),linear-gradient(90deg,rgba(6,10,17,.88) 0,rgba(6,10,17,.5) 45%,transparent 78%),linear-gradient(0deg,rgba(6,10,17,.6),transparent 45%)!important;
+  box-shadow:inset 0 0 44px 12px rgba(225,238,252,.22)}
+
+:root[data-style=frostfall] .cat-you{top:20px;left:8px;max-width:calc(100% - 58px);padding:4px 7px 5px}
+:root[data-style=frostfall] .cat-you b{font-size:14px}
+:root[data-style=frostfall] .cat-you .cz-stars svg{width:10px;height:10px}
+:root[data-style=frostfall] .cat-you{grid-template-columns:max-content max-content!important;max-width:none}
+:root[data-style=frostfall] .cat-you b{white-space:nowrap;min-width:max-content}
+/* The banner's frost was underneath its artwork; it now sits on top of everything in the window, clear in the middle */
+:root[data-style=frostfall] .hero::before{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;background:radial-gradient(80% 75% at 50% 50%,transparent 45%,rgba(230,240,252,.14) 72%,rgba(240,247,255,.36) 100%),radial-gradient(30% 45% at 0 100%,rgba(240,247,255,.26),transparent 75%),radial-gradient(30% 45% at 100% 100%,rgba(240,247,255,.22),transparent 75%),radial-gradient(25% 35% at 100% 0,rgba(240,247,255,.16),transparent 75%);box-shadow:inset 0 0 44px 12px rgba(225,238,252,.2)}
+
+/* The snowball pause button keeps its own colours: no tint or glow from the Zenith liquid button */
+.pl-resume svg.pfx-snow{filter:drop-shadow(0 6px 24px rgba(0,0,0,.45))}
+
+#player .frost-cap{display:none!important}

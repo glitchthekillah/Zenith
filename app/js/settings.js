@@ -47,10 +47,18 @@ export const STYLES = [
   ['phantom', 'Phantom', 'Red, black and white. Slanted panels, cut-paper type, kinetic menus.'],
   ['codec', 'Codec', 'Green phosphor terminal. Scanlines, glowing text, mission dossiers.'],
   ['atelier', 'Atelier', 'Editorial film journal. Serif type, hairlines, plates and captions.'],
+  ['frostfall', 'Frostfall', 'Christmas. Falling snow, frosted glass, berry red.'],
 ];
 // Marathon's own accent: the colour of its tags, frames and buttons
 export const M_ACCENTS = [['acid', 'Acid', '#c8ff1e'], ['hot', 'Hot pink', '#ff2b6e'], ['cyan', 'Cyan', '#16e6ff'], ['hazard', 'Hazard', '#ffb000']];
-export const styleNow = () => (STYLES.some(([k]) => k === settings.look.style) ? settings.look.style : 'zenith');
+// Frostfall's window frames, in the colours of Minecraft's wood types
+export const F_WOODS = [['dark_oak', 'Dark oak', '#3d2814'], ['oak', 'Oak', '#9a7746'], ['spruce', 'Spruce', '#664a2a'], ['birch', 'Birch', '#c2b273'], ['jungle', 'Jungle', '#9f704f'], ['acacia', 'Acacia', '#a3542c'], ['cherry', 'Cherry', '#d6a69d'], ['mangrove', 'Mangrove', '#682b26'], ['crimson', 'Crimson', '#592a40'], ['warped', 'Warped', '#226760'], ['bamboo', 'Bamboo', '#c1ae4a']];
+const xmas = () => { const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 25; };
+export const styleNow = () => {
+  const picked = STYLES.some(([k]) => k === settings.look.style) ? settings.look.style : 'zenith';
+  if (xmas() && picked === 'zenith' && settings.look.xmasOff !== new Date().getFullYear()) return 'frostfall';
+  return picked;
+};
 const ACCENT_VARS = ['--amber', '--amber-rgb', '--btn1', '--btn2', '--pink-rgb', '--btn-ink', '--hl-text'];
 export function applyStyle() {
   const st = styleNow(), root = document.documentElement, prev = root.dataset.style || 'zenith';
@@ -59,7 +67,9 @@ export function applyStyle() {
   const m = M_ACCENTS.find(([k]) => k === settings.look.mAccent) || M_ACCENTS[0];
   root.style.setProperty('--m-acc', m[2]); root.style.setProperty('--m-acc-rgb', m[2].match(/\w\w/g).map((h) => parseInt(h, 16)).join(','));
   applyAccent();
-  if (st === 'zenith') window.zenithSky?.set(skyColors());   // wakes the sky back up
+  root.dataset.fWood = F_WOODS.some(([k]) => k === settings.look.fWood) ? settings.look.fWood : 'dark_oak';
+  if (st === 'zenith' || st === 'frostfall') window.zenithSky?.set(skyColors());   // wakes the sky back up
+  if (prev !== st && (prev === 'frostfall' || st === 'frostfall')) applySky();   // Frostfall brings its own background
 }
 // Marathon UI sounds: short synthetic ticks on hover and a blip on press. Built in code, no audio files.
 let sfx = null;
@@ -85,7 +95,9 @@ document.addEventListener('pointerdown', (e) => {
 }, true);
 document.addEventListener('click', (e) => {
   const sp = e.target.closest?.('[data-style-pick]');
-  if (sp) { settings.look = { ...settings.look, style: sp.dataset.stylePick }; save(); applyStyle(); render(); return; }
+  if (sp) { settings.look = { ...settings.look, style: sp.dataset.stylePick, ...(xmas() && sp.dataset.stylePick === 'zenith' ? { xmasOff: new Date().getFullYear() } : {}) }; save(); applyStyle(); render(); return; }
+  const fw = e.target.closest?.('[data-f-wood-pick]');
+  if (fw) { settings.look = { ...settings.look, fWood: fw.dataset.fWoodPick }; save(); applyStyle(); document.querySelectorAll('[data-f-wood-pick]').forEach((b) => b.classList.toggle('on', b === fw)); }
   const ma = e.target.closest?.('[data-m-accent]');
   if (ma) { settings.look = { ...settings.look, mAccent: ma.dataset.mAccent }; save(); applyStyle(); document.querySelectorAll('[data-m-accent]').forEach((b) => b.classList.toggle('on', b === ma)); }
 });
@@ -94,9 +106,9 @@ document.addEventListener('change', (e) => {
   if (ms) { settings.look = { ...settings.look, mSound: ms.checked }; save(); }
 });
 // Background styles: the moving liquid (default), aurora, nebula, silk (all drawn by sky.js), or one solid colour
-export const BG_MODES = [['liquid', 'Liquid', 'Thick, slow and alive'], ['halftone', 'Halftone', 'Waves of light through a field of dots'], ['aurora', 'Aurora', 'Northern lights'], ['nebula', 'Nebula', 'Clouds and stars'], ['silk', 'Silk', 'Ribbons of light'], ['embers', 'Embers', 'Sparks drifting up'], ['snow', 'Snowfall', 'Grey-blue clouds and falling snow'], ['contours', 'Contours', 'A moving map of hills'], ['rays', 'Rays', 'Light through haze'], ['showcase', 'Showcase', "What's on your servers"], ['image', 'Your picture', 'Upload your own'], ['title', 'A title', 'Search and pick one'], ['solid', 'Solid', 'One colour you pick']];
+export const BG_MODES = [['liquid', 'Liquid', 'Thick, slow and alive'], ['halftone', 'Halftone', 'Waves of light through a field of dots'], ['aurora', 'Aurora', 'Northern lights'], ['nebula', 'Nebula', 'Clouds and stars'], ['silk', 'Silk', 'Ribbons of light'], ['embers', 'Embers', 'Sparks drifting up'], ['contours', 'Contours', 'A moving map of hills'], ['rays', 'Rays', 'Light through haze'], ['showcase', 'Showcase', "What's on your servers"], ['image', 'Your picture', 'Upload your own'], ['title', 'A title', 'Search and pick one'], ['solid', 'Solid', 'One colour you pick']];
 const PICTURE = ['showcase', 'image', 'title'];
-const bgMode = () => (BG_MODES.some(([k]) => k === settings.look.bg) ? settings.look.bg : 'liquid');
+const bgMode = () => styleNow() === 'frostfall' ? 'snow' : (BG_MODES.some(([k]) => k === settings.look.bg) ? settings.look.bg : 'liquid');
 // Switching styles crossfades: a still copy of the old background sits on top and fades away
 let lastBg = null;
 function fadeFrom(sky) {
@@ -153,6 +165,11 @@ async function probe(k, x) {
     const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { Authorization: jf.authHeader(x.token) } }).catch(() => null), wait(8000)]);
     // Jellyfin 10.11 can reject a bare token; only call it expired if the full app header is refused too
     if (me?.status === 401) return { level: 'slow', text: 'Sign-in expired · sign out and in again' };
+  }
+  // The request site and Seerr sign in with a cookie; if the app lost it, say so instead of showing Healthy
+  if (k === 'ask' || k === 'seerr') {
+    const me = await Promise.race([http(x.url.replace(/\/$/, '') + (k === 'ask' ? '/api/me' : '/api/v1/auth/me'), { raw: true }).catch(() => null), wait(8000)]);
+    if (me?.status === 401 || me?.status === 403) return { level: 'slow', text: 'Signed out · sign out and in again' };
   }
   return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
 }
@@ -366,7 +383,8 @@ route('settings', async (sub) => {
       ${accountPanel()}`)}
     ${pane('look', 'Appearance', 'Light or dark, and the colours of the moving background.', `
       ${group('Style', `<div class="style-cards">${STYLES.map(([k, l, d]) => `<button class="style-card ${styleNow() === k ? 'on' : ''}" data-style-pick="${k}"><span class="sc-prev sc-${k}"><i></i><i></i><i></i><b></b></span><span class="sc-txt"><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>`)}
-      ${styleNow() === 'marathon' ? group('Marathon', `<div class="set-row"><div><b>Accent</b><small>The colour of tags, frames and buttons.</small></div><div class="m-accents">${M_ACCENTS.map(([k, l, c]) => `<button class="m-accent ${(settings.look.mAccent || 'acid') === k ? 'on' : ''}" data-m-accent="${k}" title="${l}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>
+      ${styleNow() === 'frostfall' ? group('Frostfall', `<div class="set-row"><div><b>Window wood</b><small>The wood of every window frame.</small></div><div class="m-accents">${F_WOODS.map(([k, l, c]) => `<button class="m-accent ${(settings.look.fWood || 'dark_oak') === k ? 'on' : ''}" data-f-wood-pick="${k}" title="${l}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>`) : ''}
+  ${styleNow() === 'marathon' ? group('Marathon', `<div class="set-row"><div><b>Accent</b><small>The colour of tags, frames and buttons.</small></div><div class="m-accents">${M_ACCENTS.map(([k, l, c]) => `<button class="m-accent ${(settings.look.mAccent || 'acid') === k ? 'on' : ''}" data-m-accent="${k}" title="${l}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>
         <label class="set-row"><div><b>Interface sounds</b><small>Short synthetic ticks when you hover and click.</small></div><span class="switch"><input type="checkbox" data-m-sound ${settings.look.mSound === false ? '' : 'checked'}><span></span></span></label>`) : ''}
       ${group('Theme', `<div class="themes">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'Match my system']].map(([v, l]) => `<button class="theme-card ${settings.theme === v ? 'on' : ''}" data-theme-pick="${v}"><span class="tc ${v}"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div>`)}
       ${styleNow() !== 'zenith' ? '' : group('Highlight and buttons', `<div class="accents">${ACCENTS.map(([k, l, h, b]) => `<button class="accent ${(settings.look.accent?.preset || 'zenith') === k && !settings.look.accent?.hl ? 'on' : ''}" data-accent="${k}"><span class="ac-btn" style="background:linear-gradient(135deg,${b[0]},${b[1]})"></span><span class="ac-dot" style="background:${h}"></span>${l}</button>`).join('')}</div>

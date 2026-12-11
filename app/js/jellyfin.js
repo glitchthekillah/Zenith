@@ -8,7 +8,10 @@ const S = () => groups.srv('jellyfin');
 const SI = (it) => (it?._g && groups.byId(it._g)?.servers?.jellyfin) || S();
 const CLIENT = desktop ? 'Zenithfin Desktop' : 'Zenithfin Web';
 const DEVICE = desktop ? (navigator.userAgentData?.platform || 'Desktop') : 'Browser';
-export const authHeader = (token) => `MediaBrowser Client="${CLIENT}", Device="${DEVICE}", DeviceId="${deviceId}", Version="${VERSION}"${token ? `, Token="${token}"` : ''}`;
+// One Jellyfin device per server sign-in, shared by every device on the same Zenith account: the id is saved with
+// the server (which syncs), so signing in with Zenith on a new phone or PC reuses it instead of adding a device
+const did = () => { const s = S(); if (!s) return deviceId; if (!s.deviceId) { s.deviceId = deviceId; try { save(); } catch {} } return s.deviceId; };
+export const authHeader = (token) => `MediaBrowser Client="${CLIENT}", Device="${DEVICE}", DeviceId="${did()}", Version="${VERSION}"${token ? `, Token="${token}"` : ''}`;
 const recentRequests = new Map();
 function api(path, opts = {}) {
   const server = S(), url = server.url + path;
@@ -42,7 +45,7 @@ export async function signIn(url, username, password) {
   const info = await publicInfo(url).catch(() => null);
   if (!info || typeof info !== 'object' || !(info.Id || info.ServerName)) throw new Error("That address isn't a Jellyfin server. It's a different site, so check you're using your Jellyfin address.");
   const r = await http(url + '/Users/AuthenticateByName', { method: 'POST', headers: { Authorization: authHeader() }, body: { Username: username, Pw: password } }).catch((error) => { if (error.status === 401) error.message = 'Jellyfin did not accept that username or password.'; throw error; });
-  settings.servers.jellyfin = { url, token: r.AccessToken, userId: r.User.Id, name: r.User.Name, server: info.ServerName, admin: !!r.User.Policy?.IsAdministrator, serverId: info.Id };
+  settings.servers.jellyfin = { url, token: r.AccessToken, userId: r.User.Id, name: r.User.Name, server: info.ServerName, admin: !!r.User.Policy?.IsAdministrator, serverId: info.Id, deviceId };
   save();
   return settings.servers.jellyfin;
 }
@@ -57,7 +60,7 @@ export async function quickConnectPoll(url, secret) {
   if (!s.Authenticated) return null;
   const info = await publicInfo(url);
   const r = await http(url + '/Users/AuthenticateWithQuickConnect', { method: 'POST', headers: { Authorization: authHeader() }, body: { Secret: secret } });
-  settings.servers.jellyfin = { url, token: r.AccessToken, userId: r.User.Id, name: r.User.Name, server: info.ServerName, admin: !!r.User.Policy?.IsAdministrator, serverId: info.Id };
+  settings.servers.jellyfin = { url, token: r.AccessToken, userId: r.User.Id, name: r.User.Name, server: info.ServerName, admin: !!r.User.Policy?.IsAdministrator, serverId: info.Id, deviceId };
   save();
   return settings.servers.jellyfin;
 }
@@ -215,7 +218,7 @@ export async function playback(id, { audioIndex, subIndex, start = 0, maxBitrate
     throw new Error(`This original file cannot direct play on this device${formats ? ` (${formats})` : ''}. Server transcoding is disabled.`);
   }
   if (audioIndex != null && !clientAudio && audioIndex !== src.DefaultAudioStreamIndex) return streamPlayback(id, { audioIndex, start, sourceId: src.Id });
-  return finish(id, info, src, `${base}/Videos/${id}/stream?static=true&MediaSourceId=${src.Id}&PlaySessionId=${info.PlaySessionId}&ApiKey=${token}&DeviceId=${deviceId}`, false, 'Direct play');
+  return finish(id, info, src, `${base}/Videos/${id}/stream?static=true&MediaSourceId=${src.Id}&PlaySessionId=${info.PlaySessionId}&ApiKey=${token}&DeviceId=${did()}`, false, 'Direct play');
 }
 function finish(id, info, src, url, hls, method) {
   const base = S().url, token = S().token;
@@ -232,7 +235,7 @@ const ticks = (s) => Math.round((s || 0) * 1e7);
 export const reportStart = (it, pb, pos) => api('/Sessions/Playing', { method: 'POST', body: { ItemId: it.Id, MediaSourceId: pb.source.Id, PlaySessionId: pb.playSessionId, PositionTicks: ticks(pos), CanSeek: true, PlayMethod: pb.method === 'Direct play' ? 'DirectPlay' : pb.method === 'Direct stream' ? 'DirectStream' : 'Transcode' } }).catch(() => {});
 export const reportProgress = (it, pb, pos, paused) => api('/Sessions/Playing/Progress', { method: 'POST', body: { ItemId: it.Id, MediaSourceId: pb.source.Id, PlaySessionId: pb.playSessionId, PositionTicks: ticks(pos), IsPaused: !!paused, CanSeek: true, EventName: 'timeupdate' } }).catch(() => {});
 export const reportStop = (it, pb, pos) => api('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: it.Id, MediaSourceId: pb.source.Id, PlaySessionId: pb.playSessionId, PositionTicks: ticks(pos) } }).catch(() => {});
-export const stopTranscode = (pb) => api(`/Videos/ActiveEncodings?DeviceId=${deviceId}&PlaySessionId=${pb.playSessionId}`, { method: 'DELETE' }).catch(() => {});
+export const stopTranscode = (pb) => api(`/Videos/ActiveEncodings?DeviceId=${did()}&PlaySessionId=${pb.playSessionId}`, { method: 'DELETE' }).catch(() => {});
 export const downloadUrl = (id) => `${S().url}/Items/${id}/Download?ApiKey=${S().token}`;
 
 // ── Music ──────────────────────────────────────────────────────────────
@@ -240,4 +243,4 @@ export const music = (path, opts) => api(path, opts);
 export const userId = () => S().userId;
 // The original file, untouched, so the player can join songs with no gap; the fallback is a plain transcode
 export const audioFile = (id) => `${S().url}/Audio/${id}/stream?static=true&ApiKey=${S().token}`;
-export const audioTranscode = (id) => `${S().url}/Audio/${id}/universal?UserId=${S().userId}&DeviceId=${deviceId}&ApiKey=${S().token}&Container=mp3&AudioCodec=mp3&TranscodingContainer=mp3&TranscodingProtocol=http&MaxStreamingBitrate=320000`;
+export const audioTranscode = (id) => `${S().url}/Audio/${id}/universal?UserId=${S().userId}&DeviceId=${did()}&ApiKey=${S().token}&Container=mp3&AudioCodec=mp3&TranscodingContainer=mp3&TranscodingProtocol=http&MaxStreamingBitrate=320000`;

@@ -160,26 +160,15 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
   float v=smoothstep(1.3,.25,length(uv-V));col=mix(cI,col,v);
   gl_FragColor=vec4(col,1.);
 }`,
-    // Snowfall: slow grey-blue winter clouds, and snow drifting down in three depths (near flakes bigger, faster, blurrier)
-    snow: `void main(){
-  vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;float T=t;
-  vec3 deep=mix(vec3(.05,.07,.11),cI,.35),cloud=vec3(.36,.42,.52),pale=vec3(.62,.69,.80);
-  vec2 q=p*1.3+o;float W=T*.012;
-  float f=fbm(q+vec2(W,0.)+.8*vec2(fbm(q*1.6+vec2(W*1.7,2.)),fbm(q*1.6-vec2(W,5.))));
-  vec3 col=mix(deep,cloud,smoothstep(.3,.85,f)*.8);
-  col=mix(col,pale,smoothstep(.62,1.,fbm(q*2.2+vec2(-W*1.4,7.)))*.32);
-  col=mix(col,deep*.8,smoothstep(.1,-.9,p.y)*.5);
-  for(int l=0;l<3;l++){float fl=float(l);float sc=16.-fl*5.;
-    vec2 g=p*sc+o*3.+m*(.15+fl*.25);g.y+=T*(.32+fl*.2);g.x+=sin(g.y*.45+fl*2.3+T*.35)*.55+T*.05*(fl-1.);
-    vec2 id=floor(g);vec2 fr=fract(g)-.5;float s=h(id+fl*19.);
-    vec2 off=(vec2(h(id+2.7),h(id+8.3))-.5)*.65;
-    float rad=.05+fl*.045+h(id+4.4)*.04;
-    float flake=step(.62-fl*.12,s)*smoothstep(rad,rad*(.25-fl*.05),length(fr-off));
-    col+=vec3(.92,.95,1.)*flake*(.55+fl*.22)*(1.-lm*.6);
-  }
-  float v=smoothstep(1.35,.25,length(uv-V));col=mix(deep,col,v);
-  gl_FragColor=vec4(col,1.);
-}`,
+    // Snowfall, the Frostfall style's own background: grey-blue night clouds drifting slowly.
+    // The falling snow itself is particles drawn on top (see makeSnow below).
+    snow: `void main(){vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;
+ vec3 night=vec3(.06,.08,.12),cloud=vec3(.33,.38,.48);
+ vec2 q=p*1.2+vec2(3.1,1.7);float W=t*.008;
+ float f=fbm(q+vec2(W,0.)+.8*vec2(fbm(q*1.5+vec2(W*1.6,2.)),fbm(q*1.5-vec2(W,5.))));
+ vec3 c=mix(night,cloud,smoothstep(.3,.9,f)*.75);
+ c=mix(c*.6,c,smoothstep(1.3,.3,length(uv-vec2(.5,.5))));
+ gl_FragColor=vec4(c,1.);}`,
     // Contours: a slowly shifting landscape drawn as glowing elevation lines
     contours: `void main(){
   vec2 uv=gl_FragCoord.xy/r;vec2 p=(gl_FragCoord.xy-.5*r)/r.y;
@@ -263,9 +252,47 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
   seedUp();
   let ur = U('r'), ut = U('t'), um = U('m');
   // Switch style (Settings > Appearance) without reloading: same colours, same patch of sky
+  let snowImpl = null;
+  const snowLayer = { off() { snowImpl?.off(); }, step(now) { try { (snowImpl || (snowImpl = makeSnow())).step(now); } catch { snowImpl = { off() {}, step() {} }; } } };
+  // Snow particles: each flake has its own depth (size, fall speed, brightness, blur), sways at its own pace and
+  // flickers as it turns; one gentle wind that builds and dies down carries them all.
+  const makeSnow = () => {
+    const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none';
+    cv.after(c); const x = c.getContext('2d');
+    let W = 0, H = 0, D = 1, flakes = [], prev = 0, T = 40;
+    const sprite = (blur) => { const z = 64, e = document.createElement('canvas'); e.width = e.height = z; const k = e.getContext('2d');
+      const gr = k.createRadialGradient(z / 2, z / 2, 0, z / 2, z / 2, z / 2); gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(Math.max(.05, .55 - blur * .5), 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); k.fillStyle = gr; k.fillRect(0, 0, z, z); return e; };
+    const FLAKE = [0, .35, .7, 1].map(sprite);
+    const make = (anywhere) => { const z = Math.pow(Math.random(), 1.8);   // most flakes are far away, a few are close
+      return { z, x: Math.random() * W, y: anywhere ? Math.random() * H : -20 - Math.random() * 60, size: (1.2 + z * 7.5) * (.7 + Math.random() * .6) * D,
+        fall: (18 + z * 70) * (.8 + Math.random() * .4) * D, sway: (6 + z * 26) * D, rate: .6 + Math.random() * 1.1, ph: Math.random() * 6.28, spin: 1.5 + Math.random() * 3, a: .25 + z * .65 }; };
+    const fit = () => {
+      D = Math.min(devicePixelRatio || 1, 1.5) * (document.body.classList.contains('lowfx') ? .6 : 1);
+      const w = Math.round(innerWidth * D), h = Math.round(innerHeight * D); if (w === W && h === H) return; W = c.width = w; H = c.height = h;
+      flakes = Array.from({ length: Math.round(Math.min(520, innerWidth * innerHeight / 2600)) }, () => make(true)).sort((p, q) => p.z - q.z);
+    };
+    const wind = (t) => (14 * Math.sin(t * .11) + 9 * Math.sin(t * .27 + 1.3) + 5 * Math.sin(t * .63 + 4) + 6) * D;
+    return {
+      off() { if (c.style.display !== 'none') { c.style.display = 'none'; x.clearRect(0, 0, W, H); } prev = 0; },
+      step(now) {
+        fit(); if (c.style.display === 'none') c.style.display = 'block';
+        const dt = prev ? Math.min(.1, (now - prev) / 1000) : 0; prev = now; T += dt;
+        x.clearRect(0, 0, W, H);
+        const w = wind(T);
+        for (const fl of flakes) {
+          fl.ph += fl.rate * dt; fl.y += fl.fall * dt; fl.x += (w * (.35 + fl.z * .9) + Math.cos(fl.ph) * fl.sway) * dt;
+          if (fl.y > H + 20 || fl.x < -40 || fl.x > W + 40) { Object.assign(fl, make(false)); if (w > 0 && Math.random() < .3) fl.x = -20 - Math.random() * 40; }
+          const sz = fl.size * (1 + fl.z * 1.2); x.globalAlpha = fl.a * (.75 + .25 * Math.sin(T * fl.spin + fl.ph * 3));
+          x.drawImage(FLAKE[Math.min(3, Math.floor(fl.z * 3.999))], fl.x - sz / 2, fl.y - sz / 2, sz, sz);
+        }
+        x.globalAlpha = 1;
+      },
+    };
+  };
   const useStyle = (k) => {
     if (!MAINS[k] || k === style) return; const x = build(k); if (!x) return;
-    style = k; pr = x; gl.useProgram(pr);
+    style = k; pr = x; gl.useProgram(pr); if (k !== 'snow') snowLayer.off();
     const l = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
     seedUp(); upload(cur); ur = U('r'); ut = U('t'); um = U('m'); frame(); kick();
   };
@@ -301,7 +328,7 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
   const still = () => reduce || document.body.classList.contains('calm') || document.body.classList.contains('playing') || document.body.classList.contains('mini') || !!document.body.dataset.bg;
   function draw(now) {
     run = false;
-    if (document.hidden || document.documentElement.dataset.style || document.querySelector('body.tv .sky[data-mode=liquid]')) return;   // other style presets draw their own background
+    if (document.hidden || (document.documentElement.dataset.style && document.documentElement.dataset.style !== 'frostfall') || document.querySelector('body.tv .sky[data-mode=liquid]')) { snowLayer.off(); return; }   // other style presets draw their own background
     // About 30 frames a second. In the background, fewer, but only once the sky has slowed
     // down enough that it doesn't look choppy.
     const gap = !isFocused() && speed < 0.15 ? 150 : document.body.classList.contains('scrolling') ? 50 : 33;
@@ -310,6 +337,7 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
       sm[0] += (mx - sm[0]) * .08; sm[1] += (my - sm[1]) * .08;
       gl.uniform2f(ur, cv.width, cv.height); gl.uniform1f(ut, visualTime(advance(now))); gl.uniform2f(um, sm[0] * PAR, sm[1] * PAR);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (style === 'snow' && !still()) snowLayer.step(now); else snowLayer.off();
     }
     if (!still()) kick();
   }
