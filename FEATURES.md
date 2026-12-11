@@ -5,6 +5,7 @@ What the app does today. Keep this up to date with every change that adds, chang
 Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, Android TV and Fire TV. Every build updates itself.
 
 ## Servers and accounts
+- One server device per Zenith account: every device on the account shares the same Jellyfin device id per server (saved with the synced server sign-in), so new devices never count against device limits.
 - Connect several Jellyfin servers, plus Kavita (books, manga, comics) and request sites (Seerr / Jellyseerr / Ask). Content from every server is merged.
 - Each server loads on its own: Home, libraries and search show each server's results as they arrive, with a small loading card naming servers still pending.
 - Server health dots in Settings (green, yellow for slow or expired sign-in, red for down), checked every 30 seconds.
@@ -24,6 +25,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 
 ## Browsing and details
 - Libraries with backdrop and poster-fan tiles; library grids with filters (loading state) and sorting.
+- Movie and show pages show the title logo art (plain text when there is none).
 - Search as you type across servers (poster, year, type, rating, watched, servers), keyboard navigation, recent searches. Everything / Movies / Shows / Anime / Books / Manga / Comics filters with grouped sections.
 - Detail pages: picture and sound badges (4K, HDR, HDR10+, Dolby Vision, Atmos, 5.1/7.1, CC), cast and crew scroller, Ends at time, ratings.
 - Episodes row: season cards with watched progress, opens on the season you're on (Jellyfin next up or Catalogued progress, whichever is further); seasons split into parts on AniList get a card per part; Mark season watched, Mark everything before this as watched, Random episode; episode download button.
@@ -31,6 +33,8 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Right-click menu that fits what you clicked: play, play from start, open, mark watched, add to My list, remove from Continue watching, copy link, player controls, back, forward, reload, Home, Settings.
 
 ## Player
+- When a video ends with nothing up next, the player stays on the last frame (Play restarts) instead of closing.
+- Playback error screen: Try again, Close, Open in your video player (local files), Report this problem (sends codecs, container, player path, convert info, error codes; no paths).
 - Direct play of the original file first; if the device can't play it, the server converts only what's needed (audio only when possible, surround kept up to 5.1) and resumes at the same spot. Info panel says direct play, direct stream or transcoding.
 - Linux: embedded native video surface (MKV, image subtitles), GStreamer bundled in the AppImage, automatic buffer tuning.
 - Windows: optional native audio output so app-window screen shares include sound (Settings > Playback).
@@ -54,6 +58,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Plays count on Jellyfin and in Catalogued listening history (with now playing). Music pauses when a video starts.
 
 ## Local files (Windows, Mac, Linux)
+- Files the built-in player cannot decode are converted on the fly with ffmpeg (downloaded once into the app data folder on Windows and Mac; PATH ffmpeg on Linux), with seeking.
 - Pick folders; Movies, TV shows, Music, Videos, Folders. Movies by name and year, episodes by S02E05 or Season folders, songs by tags.
 - TMDB posters and titles when signed in; finishing marks it watched on Catalogued.
 - Full video player for local files with side subtitle files; open in your own player if a format won't play. Read-only: files are never changed.
@@ -70,7 +75,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Mature games and anime blurred with a reveal button (setting).
 
 ## Look and feel
-- Styles: Zenith, Marathon, Phantom, Codec, Atelier, each with light and dark; Marathon accents.
+- Styles: Zenith, Marathon, Phantom, Codec, Atelier, each with light and dark; Marathon accents. Frostfall (Christmas; the default style from December 1 to 25 unless Zenith is picked during the season; paused button is snowballs packing into a big snowball with a coal play button, which melts and shatters on resume): its own snowfall background (grey-blue clouds, falling snow), boxes styled as frosted windows (thick wooden frame, grain and plank seams generated per box, wood picked in Settings from Minecraft wood colours with dark oak as default, hover is a breath on the window (frost melts from the centre, warm lamplight glows through; nothing moves), "You rated" as a framed plaque with five kinds of ice-crystal stars picked at random, frost freezing inward from the edges, clear centre) with snow settled on every panel, card and button (a smooth pillow, thickest in the middle, rounded ends, a soft lip over the edge, random per item, attached to its element), berry red accent, dark only.
 - Backgrounds: Liquid (default), Aurora, Nebula, Silk, Embers, Contours, Rays, Halftone, Showcase, your picture, a title, a solid colour; live previews.
 - Lighter effects, Moving background, Minimal look; automatic switch when frame rate is low; Calibrate for this computer (15 second test with Undo).
 - Glass panels, themed slim scrollbars, blurred image placeholders, calm page loading.

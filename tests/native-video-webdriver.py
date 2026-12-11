@@ -74,7 +74,8 @@ try:
     until('!nativeTest.v.ended && nativeTest.v.currentTime>.5 && nativeTest.v.currentTime<5')
     print('PASS natural end-of-file event and replay',flush=True)
     async_js('nativeTest.abort.abort();await nativeTest.controller.destroy();return true;')
-    assert js('return !document.documentElement.classList.contains("tauri-native-video")')
+    # Cleanup finishes on the next frames after destroy: wait for it instead of checking the same instant
+    until('!document.documentElement.classList.contains("tauri-native-video")',timeout=5)
     print('PASS fullscreen, resize, controls and native surface cleanup',flush=True)
 finally:
     if session:

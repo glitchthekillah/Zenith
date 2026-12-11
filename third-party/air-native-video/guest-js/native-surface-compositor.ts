@@ -598,7 +598,8 @@ function releaseSurface(owner: string): void {
   const root = document.documentElement
   if (state.previousSession === undefined) delete root.dataset.tauriNativeVideoSession
   else root.dataset.tauriNativeVideoSession = state.previousSession
-  if (!state.rootHadClass) root.classList.remove('tauri-native-video')
+  // No surface left once this was the only session: drop the class even if a stale one was there before
+  if (!state.rootHadClass || state.previousSession === undefined) root.classList.remove('tauri-native-video')
   for (const property of NATIVE_VIDEO_CSS_PROPERTIES) root.style.removeProperty(property)
   delete nativeCssSurfaceScope.__TAURI_VIDEO_NATIVE_CSS_SURFACE__
 }
