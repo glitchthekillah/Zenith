@@ -58,6 +58,9 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Plays count on Jellyfin and in Catalogued listening history (with now playing). Music pauses when a video starts.
 
 ## Local files (Windows, Mac, Linux)
+- Local files and library lists sort in natural order (Week 2 before Week 10).
+- Local videos show a preview still (made in the background, kept on the computer) and play a short muted clip on hover.
+- Local files: search bar that filters the open tab (movies, shows, music, videos) as you type; the search carries across tabs.
 - Files the built-in player cannot decode are converted on the fly with ffmpeg (downloaded once into the app data folder on Windows and Mac; PATH ffmpeg on Linux), with seeking.
 - Pick folders; Movies, TV shows, Music, Videos, Folders. Movies by name and year, episodes by S02E05 or Season folders, songs by tags.
 - TMDB posters and titles when signed in; finishing marks it watched on Catalogued.
