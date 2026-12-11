@@ -268,9 +268,10 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
       return { z, x: Math.random() * W, y: anywhere ? Math.random() * H : -20 - Math.random() * 60, size: (1.2 + z * 7.5) * (.7 + Math.random() * .6) * D,
         fall: (18 + z * 70) * (.8 + Math.random() * .4) * D, sway: (6 + z * 26) * D, rate: .6 + Math.random() * 1.1, ph: Math.random() * 6.28, spin: 1.5 + Math.random() * 3, a: .25 + z * .65 }; };
     const fit = () => {
-      D = Math.min(devicePixelRatio || 1, 1.5) * (document.body.classList.contains('lowfx') ? .6 : 1);
+      const lite = document.body.classList.contains('lowfx') || document.documentElement.classList.contains('linux');
+      D = Math.min(devicePixelRatio || 1, 1.5) * (lite ? .6 : 1);
       const w = Math.round(innerWidth * D), h = Math.round(innerHeight * D); if (w === W && h === H) return; W = c.width = w; H = c.height = h;
-      flakes = Array.from({ length: Math.round(Math.min(520, innerWidth * innerHeight / 2600)) }, () => make(true)).sort((p, q) => p.z - q.z);
+      flakes = Array.from({ length: Math.round(Math.min(lite ? 200 : 520, innerWidth * innerHeight / (lite ? 5200 : 2600))) }, () => make(true)).sort((p, q) => p.z - q.z);
     };
     const wind = (t) => (14 * Math.sin(t * .11) + 9 * Math.sin(t * .27 + 1.3) + 5 * Math.sin(t * .63 + 4) + 6) * D;
     return {

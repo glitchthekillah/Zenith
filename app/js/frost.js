@@ -4,20 +4,26 @@
 (() => {
   const SEL = '.top, .hello, .hero, .panel, .set-card, .srv-card, .card .art, .btn, .chip, .libtile, .cat-you';
   const NS = 'http://www.w3.org/2000/svg';
-  const FRAME = '.top, .hello, .hero, .panel, .set-card, .srv-card, .card .art, .libtile, .cat-you';
+  const FRAME = '.top, .hello, .hero, .panel, .set-card, .srv-card, .card .art, .libtile, .cat-you, dialog.modal, .pl-menu, .ctx-menu, .ctx, .pl-still-card, .profile-card, .profile-tile .pic';
 
-  // Rating stars: five different Christmas stars, each with a little snow on its top point, picked and tilted at random
-  const SNOW = "<path fill='#f4f8ff' d='M10.1 5.4q1.9-3 3.8 0q-1.9 1-3.8 0z'/>";
+  // Rating stars: five star shapes carved from ice, picked and tilted at random. Each is an ice-blue gradient with
+  // a pale edge, light facet lines from the centre out to every tip, and a bright glint on the top point.
   const STARS = [
-    "<path d='M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z'/>",
-    "<path d='M12 1c.8 6 4 9.2 11 11-7 1.8-10.2 5-11 11-.8-6-4-9.2-11-11 7-1.8 10.2-5 11-11z'/>",
-    "<path d='M12 1l3 5.2h6l-3 5.3 3 5.3h-6L12 22l-3-5.2H3l3-5.3-3-5.3h6z'/>",
-    "<path stroke='currentColor' stroke-width='2.2' stroke-linejoin='round' d='M12 3.5l2.5 5.4 5.9.6-4.4 4 1.3 5.8L12 16.4l-5.3 2.9L8 13.5l-4.4-4 5.9-.6z'/>",
-    "<path d='M12 1l1.9 7.1 5.9-4.5-4.5 5.9L22.4 12l-7.1 1.9 4.5 5.9-5.9-4.5L12 23l-1.9-7.1-5.9 4.5 4.5-5.9L1.6 12l7.1-1.9-4.5-5.9 5.9 4.5z'/>",
-  ];
+    ['M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z', [12, 12.2], [[12, 2], [21.8, 9], [18.1, 20.4], [5.9, 20.4], [2.2, 9]]],
+    ['M12 1c.8 6 4 9.2 11 11-7 1.8-10.2 5-11 11-.8-6-4-9.2-11-11 7-1.8 10.2-5 11-11z', [12, 12], [[12, 1], [23, 12], [12, 23], [1, 12]]],
+    ['M12 1l3 5.2h6l-3 5.3 3 5.3h-6L12 22l-3-5.2H3l3-5.3-3-5.3h6z', [12, 11.5], [[12, 1], [21, 6.2], [21, 16.8], [12, 22], [3, 16.8], [3, 6.2]]],
+    ['M12 3.5l2.5 5.4 5.9.6-4.4 4 1.3 5.8L12 16.4l-5.3 2.9L8 13.5l-4.4-4 5.9-.6z', [12, 12.4], [[12, 3.5], [20.4, 9.5], [17.3, 19.3], [6.7, 19.3], [3.6, 9.5]], true],
+    ['M12 1l1.9 7.1 5.9-4.5-4.5 5.9L22.4 12l-7.1 1.9 4.5 5.9-5.9-4.5L12 23l-1.9-7.1-5.9 4.5 4.5-5.9L1.6 12l7.1-1.9-4.5-5.9 5.9 4.5z', [12, 12], [[12, 1], [19.8, 4.2], [22.4, 12], [19.8, 19.8], [12, 23], [4.2, 19.8], [1.6, 12], [4.2, 4.2]]],
+  ].map(([d, [cx, cy], tips, soft]) => `<path d='${d}' fill='url(#ff-ice)' stroke='${soft ? 'url(#ff-ice)' : '#d8efff'}' stroke-width='${soft ? 2.2 : .5}' stroke-linejoin='round'/>` +
+    (soft ? `<path d='${d}' fill='none' stroke='#d8efff' stroke-width='.5' stroke-linejoin='round' transform='translate(12 12.4) scale(1.12) translate(-12 -12.4)'/>` : '') +
+    `<path d='${tips.map(([x, y]) => `M${cx} ${cy}L${x} ${y}`).join('')}' fill='none' stroke='#fff' stroke-width='.4' opacity='.75'/>` +
+    `<path d='M${tips[0][0]} ${tips[0][1]}L${tips[0][0] + 1.2} ${tips[0][1] + 2.6}L${tips[0][0]} ${tips[0][1] + 3.8}z' fill='#fff' opacity='.55'/>`);
+  // The ice gradient, defined once for every star on the page
+  const iceDefs = () => { if (document.getElementById('ff-ice')) return; const d = document.createElementNS(NS, 'svg'); d.setAttribute('width', 0); d.setAttribute('height', 0); d.style.position = 'absolute';
+    d.innerHTML = "<defs><linearGradient id='ff-ice' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#e9f6ff'/><stop offset='.5' stop-color='#9fd2f5'/><stop offset='1' stop-color='#4f93d0'/></linearGradient></defs>"; document.body.append(d); };
   const stars = (el, seed) => {
-    if (el._orig != null) return; const r = rng(seed + 5);
-    const row = Array.from({ length: 5 }, () => `<svg viewBox='0 0 24 24' fill='currentColor' style='transform:rotate(${Math.round((r() - .5) * 24)}deg)'>${STARS[Math.floor(r() * 5)]}${SNOW}</svg>`).join('');
+    if (el._orig != null) return; iceDefs(); const r = rng(seed + 5);
+    const row = Array.from({ length: 5 }, () => `<svg viewBox='0 0 24 24' style='transform:rotate(${Math.round((r() - .5) * 24)}deg)'>${STARS[Math.floor(r() * 5)]}</svg>`).join('');
     el._orig = el.innerHTML; el.querySelectorAll(':scope>span').forEach((x) => { x.innerHTML = row; }); el.classList.add('ff-stars');
   };
 
@@ -99,10 +105,10 @@
     const cap = document.createElementNS(NS, 'svg'); cap.setAttribute('class', 'frost-cap'); cap.setAttribute('aria-hidden', 'true');
     const id = 'fg' + seedN; cap.innerHTML = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#c3d4e8"/></linearGradient></defs><path class="sh"/><path fill="url(#${id})"/>`;
     cap._seed = seedN++ * 7919; el.append(cap); shape(el, cap); ro.observe(el);
-    if (el.matches(FRAME)) el.style.setProperty('--f-wood', wood(cap._seed));
   };
-  const scan = () => { if (!on) return; document.querySelectorAll(SEL).forEach(add); document.querySelectorAll('.cz-stars').forEach((el) => stars(el, seedN++ * 104729)); };
-  const clear = () => { ro.disconnect(); document.querySelectorAll('.ff-stars').forEach((el) => { el.innerHTML = el._orig; el._orig = null; el.classList.remove('ff-stars'); }); document.querySelectorAll('.frost-cap').forEach((c) => { c.parentElement?.style.removeProperty('--f-wood'); c.remove(); }); };
+  const stain = (el, force) => { if (!force && el._ws) return; el._ws ||= seedN++ * 7919; el.style.setProperty('--f-wood', wood(el._ws)); };
+  const scan = () => { if (!on) return; document.querySelectorAll(FRAME).forEach((el) => stain(el)); document.querySelectorAll(SEL).forEach(add); document.querySelectorAll('.cz-stars').forEach((el) => stars(el, seedN++ * 104729)); };
+  const clear = () => { ro.disconnect(); document.querySelectorAll('.ff-stars').forEach((el) => { el.innerHTML = el._orig; el._orig = null; el.classList.remove('ff-stars'); }); document.querySelectorAll('.frost-cap').forEach((c) => c.remove()); document.querySelectorAll(FRAME).forEach((el) => el.style.removeProperty('--f-wood')); };
 
   const sync = () => {
     const want = document.documentElement.dataset.style === 'frostfall';
@@ -111,7 +117,7 @@
   new MutationObserver((m) => { if (!on || m.every((r) => [...r.addedNodes].every((n) => n.classList?.contains('frost-cap')))) return; clearTimeout(t); t = setTimeout(scan, 80); })
     .observe(document.documentElement, { subtree: true, childList: true });
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-style'] });
-  new MutationObserver(() => { tones(); if (on) document.querySelectorAll('.frost-cap').forEach((c) => { const el = c.parentElement; if (el?.matches(FRAME)) el.style.setProperty('--f-wood', wood(c._seed)); }); })
+  new MutationObserver(() => { tones(); if (on) document.querySelectorAll(FRAME).forEach((el) => stain(el, true)); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-f-wood'] });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', sync); else sync();
 })();
