@@ -192,6 +192,7 @@ async function matchAll(items) {
   save(); return want.length;
 }
 const meta = (kind, t, yr) => settings.localMeta[metaKey(kind, t, yr)] || null;
+const nat = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
 function sorted() {
   const vids = (LIB?.entries || []).filter((e) => e.kind === 'video').map((e) => ({ e, c: classify(e) }));
   for (const x of vids) if (x.c.type === 'movie' && metaKey('movie', x.c.title, x.c.year) in settings.localMeta && !meta('movie', x.c.title, x.c.year)) x.c = { type: 'video', title: x.c.title };
@@ -199,10 +200,57 @@ function sorted() {
   const shows = new Map();
   for (const x of eps) { const k = `${x.c.show.toLowerCase()}|${x.c.year || ''}`; if (!shows.has(k)) shows.set(k, { key: k, show: x.c.show, year: x.c.year, eps: [] }); shows.get(k).eps.push(x); }
   for (const sh of shows.values()) sh.eps.sort((a, b) => a.c.season - b.c.season || a.c.ep - b.c.ep);
-  return { movies: movies.sort((a, b) => a.c.title.localeCompare(b.c.title)), shows: [...shows.values()].sort((a, b) => a.show.localeCompare(b.show)), other };
+  return { movies: movies.sort((a, b) => nat(a.c.title, b.c.title)), shows: [...shows.values()].sort((a, b) => nat(a.show, b.show)), other: other.sort((a, b) => nat(a.c.title, b.c.title) || nat(a.e.path, b.e.path)) };
 }
 const watchedMark = (e) => settings.localWatched[e.id] ? '<span class="lf-seen">' + icon('check') + '</span>' : (settings.localResume || {})[e.id] && e.duration ? `<span class="bar"><i style="width:${Math.min(100, ((settings.localResume[e.id] / e.duration) * 100)).toFixed(0)}%"></i></span>` : '';
 const posterCard = (title, sub, img, attrs, extra = '') => `<a class="card" ${attrs}><div class="art">${img ? `<img loading="lazy" src="${esc(img)}" alt="">` : `<span class="ph">${esc(title)}</span>`}${extra}</div><div class="meta"><b>${esc(title)}</b><small>${esc(sub || '')}</small></div></a>`;
+// Local files search: filters the open tab as you type (every word must appear in the item's title or details).
+// The text is kept while you switch tabs, so the same search runs over movies, shows, music and videos.
+let lfQuery = '';
+const lfFilter = () => {
+  const view = document.querySelector('[data-lf-view]'); if (!view) return;
+  const words = lfQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const items = view.querySelectorAll('.grid > *, .vid-list > *');
+  let shown = 0;
+  items.forEach((el) => { const hit = words.every((w) => el.textContent.toLowerCase().includes(w)); el.hidden = !hit; if (hit) shown++; });
+  const none = view.querySelector('.lf-none'); if (none) none.hidden = !(items.length && !shown);
+  const n = document.querySelector('.lf-search small'); if (n) n.textContent = words.length && items.length ? `${shown} of ${items.length}` : '';
+};
+document.addEventListener('input', (e) => { if (!e.target.matches?.('[data-lf-q]')) return; lfQuery = e.target.value; lfFilter(); });
+// Video previews for local files: a still from about a fifth of the way in, made in the background as rows come
+// into view (two at a time) and kept on this computer, and a short muted clip that plays while you hover a row.
+// Files the built-in player can't decode (some mkv) keep the film icon.
+const LBASE = /Windows|Android/i.test(navigator.userAgent) ? 'http://zlocal.localhost' : 'zlocal://localhost';
+const thumbDb = (() => { let p; return () => (p ||= new Promise((ok) => { try { const r = indexedDB.open('zenith-local-thumbs', 1); r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } })); })();
+const thumbGet = async (id) => { const db = await thumbDb(); if (!db) return null; return new Promise((ok) => { const q = db.transaction('t').objectStore('t').get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); };
+const thumbPut = async (id, v) => { const db = await thumbDb(); if (db) try { db.transaction('t', 'readwrite').objectStore('t').put(v, id); } catch {} };
+const grab = (id) => new Promise((ok) => {
+  const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.crossOrigin = 'anonymous';
+  const done = (x) => { clearTimeout(t); v.removeAttribute('src'); v.load(); ok(x); }, t = setTimeout(() => done('none'), 15000);
+  v.onloadedmetadata = () => { v.currentTime = Math.min(isFinite(v.duration) ? v.duration * .2 : 5, 120); };
+  v.onseeked = () => { try { const c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * (v.videoHeight / v.videoWidth || .5625)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', .72)); } catch { done('none'); } };
+  v.onerror = () => done('none'); v.src = `${LBASE}/file/${id}`;
+});
+const thumbQueue = []; let thumbBusy = 0;
+const thumbNext = async () => {
+  while (thumbBusy < 2 && thumbQueue.length) {
+    const el = thumbQueue.shift(); if (!el.isConnected) continue; thumbBusy++;
+    const id = el.dataset.lthumb; let src = await thumbGet(id);
+    if (!src) { src = await grab(id); thumbPut(id, src); }
+    if (src && src !== 'none' && el.isConnected) { el.insertAdjacentHTML('afterbegin', `<img alt="" src="${src}">`); el.classList.add('has'); }
+    thumbBusy--;
+  }
+};
+const thumbSeen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { thumbSeen.unobserve(e.target); thumbQueue.push(e.target); } thumbNext(); }, { rootMargin: '300px' });
+const thumbWatch = () => document.querySelectorAll('[data-lthumb]:not(.seen)').forEach((el) => { el.classList.add('seen'); thumbSeen.observe(el); });
+document.addEventListener('mouseover', (e) => {
+  const row = e.target.closest?.('.lf-vrow'); if (!row || row._pv) return;
+  const box = row.querySelector('.lf-thumb.has'); if (!box) return;
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = `${LBASE}/file/${row.dataset.lvid}`;
+  v.onloadedmetadata = () => { v.currentTime = isFinite(v.duration) ? v.duration * .25 : 10; v.play().catch(() => {}); };
+  v.onplaying = () => box.classList.add('live'); box.append(v); row._pv = v;
+  row.addEventListener('mouseleave', () => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); box.classList.remove('live'); row._pv = null; }, { once: true });
+});
 const LTABS = [['movies', 'Movies'], ['shows', 'TV shows'], ['music', 'Music'], ['videos', 'Videos'], ['folders', 'Folders']];
 route('local', async (tab = '') => {
   tab = String(tab).split('?')[0];
@@ -212,18 +260,20 @@ route('local', async (tab = '') => {
   if (!tab) tab = lib?.folders.length ? (['movies', 'shows', 'music', 'videos'].find((k) => counts[k]) || 'folders') : 'folders';
   matchAll([...all.movies.map((x) => ({ kind: 'movie', t: x.c.title, yr: x.c.year })), ...all.shows.map((s) => ({ kind: 'tv', t: s.show, yr: s.year }))]).then((n) => { if (n && /^#\/local\/?(movies|shows)?\b/.test(location.hash)) render(); }).catch(() => {});
   const tabs = `<div class="chips">${LTABS.map(([k, l]) => `<a class="chip ${k === tab ? 'on' : ''}" href="#/local/${k}" style="text-decoration:none">${l}${counts[k] && k !== 'folders' ? ` <small>${counts[k]}</small>` : ''}</a>`).join('')}</div>`;
+  const search = tab === 'folders' ? '' : `<label class="lf-search">${icon('search')}<input type="search" data-lf-q placeholder="Search ${LTABS.find(([k]) => k === tab)?.[1].toLowerCase() || 'local files'}" value="${esc(lfQuery)}" autocomplete="off" spellcheck="false"><small></small></label>`;
   const top = `<div class="page-head"><div><span class="kicker">On this computer</span><h1>Local files</h1></div><div class="acts"><button class="btn gold" data-lib-add>${icon('plus')} Add a folder</button>${lib?.folders.length ? `<button class="btn" data-lib-scan>${icon('refresh')} Rescan</button>` : ''}</div></div>${tabs}`;
   const empty = (what) => `<div class="empty"><h2>No ${what} found</h2><p>Add the folder you keep them in, or rescan if you just added files.</p></div>`;
   let body = '';
   if (tab === 'movies') body = all.movies.length ? `<div class="grid">${all.movies.map((x) => { const m = meta('movie', x.c.title, x.c.year); return posterCard(m?.t || x.c.title, m?.yr || x.c.year || '', m?.cover, `href="#/local/movies" data-lvid="${x.e.id}"`, watchedMark(x.e)); }).join('')}</div>` : empty('movies');
   else if (tab === 'shows') body = all.shows.length ? `<div class="grid">${all.shows.map((sh) => { const m = meta('tv', sh.show, sh.year), seen = sh.eps.filter((x) => settings.localWatched[x.e.id]).length; return posterCard(m?.t || sh.show, `${plural(sh.eps.length, 'episode')}${seen ? ` · ${seen} watched` : ''}`, m?.cover, `href="#/lshow/${encodeURIComponent(sh.key)}"`, seen === sh.eps.length ? '<span class="lf-seen">' + icon('check') + '</span>' : ''); }).join('')}</div>` : empty('TV shows');
-  else if (tab === 'music') { const al = localAlbums().sort((a, b) => (a.artist || '').localeCompare(b.artist || '') || a.name.localeCompare(b.name)); body = al.length ? `<div class="acts" style="margin-bottom:12px"><button class="btn gold" data-play-local-all>${icon('shuffle')} Shuffle all ${plural(songs.length, 'song')}</button></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div>` : empty('music'); }
-  else if (tab === 'videos') body = all.other.length ? `<div class="vid-list">${all.other.map((x) => { const v = x.e, at = (settings.localResume || {})[v.id]; return `<button class="acc-row" data-lvid="${v.id}">${icon('film')}<span><b>${esc(x.c.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', settings.localWatched[v.id] ? 'watched' : at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div>` : empty('other videos');
+  else if (tab === 'music') { const al = localAlbums().sort((a, b) => nat(a.artist, b.artist) || nat(a.name, b.name)); body = al.length ? `<div class="acts" style="margin-bottom:12px"><button class="btn gold" data-play-local-all>${icon('shuffle')} Shuffle all ${plural(songs.length, 'song')}</button></div><div class="grid">${al.map((a) => square({ ...asTrack(a.first), Name: a.name }, [a.artist, a.year || ''].filter(Boolean).join(' · '), `#/lalbum/${encodeURIComponent(a.key)}`)).join('')}</div>` : empty('music'); }
+  else if (tab === 'videos') body = all.other.length ? `<div class="vid-list">${all.other.map((x) => { const v = x.e, at = (settings.localResume || {})[v.id]; return `<button class="acc-row lf-vrow" data-lvid="${v.id}"><span class="lf-thumb" data-lthumb="${v.id}">${icon('film')}</span><span><b>${esc(x.c.title)}</b><small>${[v.duration ? fmtTime(v.duration) : '', settings.localWatched[v.id] ? 'watched' : at ? `resume at ${fmtTime(at)}` : '', v.subs?.length ? plural(v.subs.length, 'subtitle file') : '', esc(v.path)].filter(Boolean).join(' · ')}</small></span>${icon('play')}</button>`; }).join('')}</div>` : empty('other videos');
   else body = `${lib?.folders.length ? `<div class="lib-folders">${lib.folders.map((f) => `<span class="chip">${icon('book')} ${esc(f)} <button class="icon-btn small" data-lib-rm="${esc(f)}" aria-label="Remove folder">${icon('x')}</button></span>`).join('')}</div><p class="hint">${plural(counts.movies, 'movie')}, ${plural(counts.shows, 'show')}, ${plural(songs.length, 'song')} and ${plural(counts.videos, 'other video')}${lib.scanned ? `. Checked ${new Date(lib.scanned * 1000).toLocaleString()}` : ''}.</p>` : ''}
     <div class="empty" style="text-align:left;max-width:640px"><h2>${lib?.folders.length ? 'How Zenithfin reads your files' : 'Add your movies, shows and music'}</h2><p>Pick the folders where you keep them. Zenith only reads them, it never changes, moves or uploads anything.</p>
     <p class="hint">Movies are found by name and year, like <b>Dune Part Two (2024).mkv</b>. Episodes by <b>S02E05</b> in the name, or a <b>Season 2</b> folder inside the show's folder. Songs by their tags. Subtitle files with the same name as a video (<b>Film.srt</b>, <b>Film.en.srt</b>) show up as subtitles.</p>
     ${account.signedIn ? '<p class="hint">Movies and shows get posters from TMDB, and finishing one marks it watched on Zenith Catalogued.</p>' : '<p class="hint">Sign in to your Zenith account to get posters, and to have what you finish marked watched on Zenith Catalogued.</p>'}</div>`;
-  return top + body;
+  setTimeout(() => { lfFilter(); thumbWatch(); }, 0);
+  return top + search + `<div data-lf-view>${body}<div class="empty lf-none" hidden><h2>Nothing matches</h2><p>Try fewer or different words.</p></div></div>`;
 });
 route('lshow', async (key) => {
   await library(); key = decodeURIComponent(String(key).split('?')[0]);

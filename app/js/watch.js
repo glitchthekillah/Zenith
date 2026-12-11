@@ -380,7 +380,7 @@ async function fillLibrary(parentId, type, st, reset) {
       const paint = (finished = false) => {
         if (!current()) return;
         let items = merge(parts.flatMap((p) => p.Items).filter((x) => reset || !seen.has(titleKey(x))));
-        if (st.sort === 'SortName') items.sort((a, b) => (a.SortName || a.Name).localeCompare(b.SortName || b.Name) * (st.order === 'Ascending' ? 1 : -1));
+        if (st.sort === 'SortName') items.sort((a, b) => String(a.SortName || a.Name || '').localeCompare(String(b.SortName || b.Name || ''), undefined, { numeric: true, sensitivity: 'base' }) * (st.order === 'Ascending' ? 1 : -1));
         remember(items);
         const html = items.map((i) => card(i)).join('');
         if (html || finished) grid.innerHTML = before + html || '<div class="empty" style="grid-column:1/-1"><h2>Nothing matches</h2><p>Try another filter.</p></div>';

@@ -169,3 +169,12 @@
 /* Italic serif headings lean past their box; gradient-filled text got clipped at the edges. Solid text, with room to lean. */
 :root[data-style=frostfall] h1,:root[data-style=frostfall] h2,:root[data-style=frostfall] .row-head h3,:root[data-style=frostfall] .page-head h1{background:none!important;-webkit-text-fill-color:currentColor!important;padding-left:.08em;padding-right:.18em;padding-bottom:.08em;margin-left:-.08em;overflow:visible}
 :root[data-style=frostfall] h1,:root[data-style=frostfall] h2,:root[data-style=frostfall] .row-head h3,:root[data-style=frostfall] .page-head h1{color:var(--text)!important}
+
+:root[data-style=frostfall] .vol .art.book-cover{border-radius:0!important}
+:root[data-style=frostfall] .vol .art.book-cover .shine{display:none}
+:root[data-style=frostfall] .vol .art.book-cover::before{inset:0!important;width:auto!important;background:var(--f-frost)!important;box-shadow:inset 0 0 18px 4px rgba(225,238,252,.22)}
+:root[data-style=frostfall] .vol:hover .art.book-cover,:root[data-style=frostfall] .vol:focus-visible .art.book-cover{transform:none!important;box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),0 12px 30px rgba(0,0,0,.45),0 0 34px rgba(255,165,80,.22)!important}
+:root[data-style=frostfall] .vol:hover .art.book-cover::before,:root[data-style=frostfall] .vol:focus-visible .art.book-cover::before{--f-melt:70%}
+:root[data-style=frostfall] .vol .read-over{background:none}
+/* The round play/read button on hover: a disc of the window wood, like the watched tick */
+:root[data-style=frostfall] .vol .read-over span,:root[data-style=frostfall] .card .play-over span{background:repeating-radial-gradient(circle at 42% 40%,var(--f-w2,#3d2814) 0 3px,var(--f-w1,#4f341b) 3px 5px,var(--f-w2,#3d2814) 5px 7px)!important;color:#f3ead9!important;box-shadow:inset 0 0 0 2px var(--f-w3,#24170a),0 6px 16px rgba(0,0,0,.5)!important}
