@@ -112,7 +112,7 @@ function snowball(btn) {
   const svg = btn.firstElementChild, q1 = (c) => svg.querySelector(c);
   const gsh = q1('.gsh'), spk = q1('.spk'), base = q1('.base'), hole = q1('.hole'), lips = q1('.lips');
   const ball = q1('.c'), patch = q1('.c2'), rim = q1('.o'), sbG = q1('.sb'), wt = q1('.wt'), core = q1('.core'), th = q1('.th'), ashG = q1('.ash'), coalG = q1('.coal');
-  const thrown = [...Array(14)].map((_, i) => ({ e: mk(th, 'circle', { r: 0 }), a: (i / 14) * 6.283 + R(-.2, .2), D: R(260, 420), s: R(9, 17), d: R(0, .5), arc: R(-60, 60) }));
+  const thrown = [...Array(14)].map((_, i) => ({ w: mk(wt, 'circle', { r: 0 }), e: mk(th, 'circle', { r: 0 }), a: (i / 14) * 6.283 + R(-.2, .2), D: R(260, 420), s: R(9, 17), d: R(0, .5), arc: R(-60, 60) }));
   const buds = [...Array(20)].map(() => ({ e: mk(wt, 'circle', { r: 0 }) }));
   // The coal: a lumpy play triangle cut into twelve facets, which are also the pieces it breaks into
   const V = [[-24 + R(-2, 2), -31 + R(-2, 2)], [33 + R(-2, 2), R(-2, 2)], [-24 + R(-2, 2), 31 + R(-2, 2)]], C = [-5 + R(-2, 2), R(-2, 2)];
@@ -138,14 +138,14 @@ function snowball(btn) {
   const grit = [...Array(16)].map(() => ({ e: mk(coalG, 'circle', { r: 0, fill: '#1b1b20' }) }));
   const ash = [...Array(6)].map(() => ({ e: mk(ashG, 'circle', { r: 0 }) }));
   const slow = watcher(); let gaveUp = false;
-  let mode = 'gone', p = 0, q = 0, qT = 0, brk = 0, hover = 0, hoverT = 0, last = performance.now(), t0 = last, raf = 0, timers = [];
+  let mode = 'gone', grown = 0, p = 0, q = 0, qT = 0, brk = 0, hover = 0, hoverT = 0, last = performance.now(), t0 = last, raf = 0, timers = [];
   btn.onmouseenter = () => (hoverT = 1); btn.onmouseleave = () => (hoverT = 0);
   const rate = (a, b, sp, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), dt * sp);
   const later = (ms, f) => timers.push(setTimeout(f, ms));
   const BIG = 58, sizeOf = (r) => { ball.setAttribute('r', r.toFixed(2)); patch.setAttribute('r', r.toFixed(2)); rim.setAttribute('r', r.toFixed(2)); const k = Math.min(1, r / BIG);
     gsh.setAttribute('rx', (r * 1.15).toFixed(1)); gsh.setAttribute('ry', (r * .22).toFixed(1)); gsh.setAttribute('cy', (r * .98).toFixed(1));
     [spk, base].forEach((g) => { g.setAttribute('opacity', sm((k - .85) / .15).toFixed(3)); g.setAttribute('transform', `scale(${k.toFixed(3)})`); }); };
-  const hideAll = () => { sizeOf(0); lips.setAttribute('opacity', 0); sbG.setAttribute('opacity', 0); wt.setAttribute('opacity', 0); coalG.setAttribute('opacity', 0); ashG.setAttribute('opacity', 0); thrown.forEach((b) => b.e.setAttribute('r', 0)); };
+  const hideAll = () => { sizeOf(0); lips.setAttribute('opacity', 0); thrown.forEach((b) => { b.w.setAttribute('r', 0); b.melt = false; }); sbG.setAttribute('opacity', 0); wt.setAttribute('opacity', 0); coalG.setAttribute('opacity', 0); ashG.setAttribute('opacity', 0); thrown.forEach((b) => b.e.setAttribute('r', 0)); };
   function frame(n) {
     const dt = Math.min(0.05, (n - last) / 1000); last = n; const t = (n - t0) / 1000;
     hover += ((mode === 'packed' ? hoverT : 0) - hover) * Math.min(1, dt * 4);
@@ -175,10 +175,11 @@ function snowball(btn) {
       ashG.setAttribute('opacity', (go > 0 ? .35 * (1 - sm(go / .9)) : 0).toFixed(3));
       ash.forEach((d) => setC(d.e, d.x + d.vx * go, d.y - 18 * go, go > 0 ? d.r * (1 + 2.2 * eo(go / .9)) : 0));
       // Snow to water: the snowball fades into a pool of water of the same size, which then spreads and breaks up
-      const m = sm(brk / .5), size = BIG;
+      const m = sm(brk / .5), size = grown;
+      thrown.forEach((b) => { if (!b.melt) { b.w.setAttribute('r', 0); return; } const g = sm(brk / .35), fade = 1 - sm((brk - .4) / 1.1); setC(b.w, b.mx, b.my + 14 * brk, b.s * (1 + .7 * g) * fade); });
       sizeOf(size); sbG.setAttribute('opacity', (1 - m).toFixed(3)); lips.setAttribute('opacity', (1 - sm(brk / .2)).toFixed(3));
       const bt = Math.max(0, brk - .35);
-      core.setAttribute('r', (size * (1 - sm(bt / 1))).toFixed(2));
+      core.setAttribute('r', (size * (1 - sm(bt / 1))).toFixed(2)); thrown.forEach((b) => b.e.setAttribute('r', 0));
       buds.forEach((d) => { const age = bt - d.delay; if (age < 0) { d.e.setAttribute('r', 0); return; } const dr = Math.exp(-dt * 2.4); d.vx *= dr; d.vy *= dr; d.x += d.vx * dt; d.y += d.vy * dt; setC(d.e, d.x, d.y, d.r0 * sm(age / .25) * Math.max(0, 1 - age / 1.6)); });
       wt.setAttribute('opacity', (Math.min(1, m * 1.3) * (1 - sm((brk - 1.4) / 1.1))).toFixed(3));
       if (brk > 2.6) { mode = 'gone'; p = 0; hideAll(); }
@@ -193,8 +194,10 @@ function snowball(btn) {
     hide() {
       timers.forEach(clearTimeout); timers = []; if (mode === 'gone') return;
       if (reduce()) { mode = 'gone'; hideAll(); return; }
-      mode = 'melt'; brk = 0; coalG.style.filter = ''; core.setAttribute('r', BIG);
-      buds.forEach((d, i) => { const a = (i / buds.length) * 6.283 + Math.random() * .3, sp = R(35, 105); d.x = Math.cos(a) * 14; d.y = Math.sin(a) * 14; d.vx = Math.cos(a) * sp; d.vy = Math.sin(a) * sp; d.r0 = R(4, 13); d.delay = R(0, .2); });
+      grown = parseFloat(ball.getAttribute('r')) || 0;
+      thrown.forEach((b) => { const r = parseFloat(b.e.getAttribute('r')) || 0; b.melt = r > 0; if (b.melt) { b.mx = +b.e.getAttribute('cx'); b.my = +b.e.getAttribute('cy'); } b.e.setAttribute('r', 0); });
+      mode = 'melt'; brk = 0; coalG.style.filter = ''; core.setAttribute('r', grown);
+      const k = grown / BIG; buds.forEach((d, i) => { const a = (i / buds.length) * 6.283 + Math.random() * .3, sp = R(35, 105) * k; d.x = Math.cos(a) * 14 * k; d.y = Math.sin(a) * 14 * k; d.vx = Math.cos(a) * sp; d.vy = Math.sin(a) * sp; d.r0 = R(4, 13) * k; d.delay = R(0, .2); });
       grit.forEach((g) => { const a = R(0, 6.283), sp = R(60, 200); g.x = C[0] + R(-14, 14); g.y = C[1] + R(-14, 14); g.vx = Math.cos(a) * sp; g.vy = Math.sin(a) * sp - 80; g.r = R(.8, 2.2); });
       ash.forEach((d) => { d.x = R(-16, 16); d.y = R(-10, 10); d.vx = R(-20, 20); d.r = R(6, 12); });
       run();

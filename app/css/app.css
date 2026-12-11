@@ -1892,3 +1892,6 @@ body.lowfx .hero-slide:not([hidden]) img{animation:heroin .8s ease both}
 .lf-vrow .lf-thumb video{opacity:0;transition:opacity .3s ease}
 .lf-vrow .lf-thumb.live video{opacity:1}
 :root[data-style=frostfall] .lf-vrow .lf-thumb{border-radius:0;border:4px solid var(--f-frame);box-shadow:inset 0 0 10px 2px rgba(225,238,252,.2)}
+
+.srv-acts{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:none}
+.srv-acts [hidden]{display:none!important}

@@ -145,7 +145,7 @@ function srvCard(g) {
   return `<section class="srv-card" data-gid="${g.id}"><header><span class="srv-orb">${esc(name.slice(0, 1).toUpperCase())}</span>
     <div class="srv-title"><input class="srv-name" data-group-name="${g.id}" value="${esc(g.name || '')}" placeholder="${esc(on ? name : 'New server')}" maxlength="28" aria-label="Server name"><small>${on ? `${on} of ${SERVERS.length} connected` : 'Connect something to get started'}</small></div>
     ${groups.list().length > 1 ? `<button class="icon-btn" data-group-remove="${g.id}" title="Remove this server">${icon('x')}</button>` : ''}</header>
-    ${SERVERS.map(([k, label, desc]) => { const x = sv[k]; let host = ''; try { host = x ? new URL(x.url).host : ''; } catch {} const hk = `${g.id}:${k}`, h = x && HEALTH.get(hk); return `<div class="srv-row ${x ? 'on' : ''}"><span class="srv-dot${h ? ' h-' + h.level : ''}" data-hdot="${hk}"></span><div><b>${esc(label)}</b><small>${x ? esc(`${x.name || 'Signed in'} on ${host}`) : esc(desc)}</small>${x ? `<small class="srv-health${h ? ' h-' + h.level : ''}" data-health="${hk}">${h ? esc(h.text) : 'Checking…'}</small>` : ''}</div>${x ? `<button class="btn small" data-disconnect="${k}" data-gid="${g.id}">Sign out</button>` : `<button class="btn small gold" data-add="${k}" data-gid="${g.id}">Connect</button>`}</div>`; }).join('')}
+    ${SERVERS.map(([k, label, desc]) => { const x = sv[k]; let host = ''; try { host = x ? new URL(x.url).host : ''; } catch {} const hk = `${g.id}:${k}`, h = x && HEALTH.get(hk); return `<div class="srv-row ${x ? 'on' : ''}"><span class="srv-dot${h ? ' h-' + h.level : ''}" data-hdot="${hk}"></span><div><b>${esc(label)}</b><small>${x ? esc(`${x.name || 'Signed in'} on ${host}`) : esc(desc)}</small>${x ? `<small class="srv-health${h ? ' h-' + h.level : ''}" data-health="${hk}">${h ? esc(h.text) : 'Checking…'}</small>` : ''}</div>${x ? `<span class="srv-acts"><button class="btn small gold" data-reauth="${hk}" data-kind="${k}" data-gid="${g.id}"${h?.out ? '' : ' hidden'}>Sign in again</button><button class="btn small" data-disconnect="${k}" data-gid="${g.id}">Sign out</button></span>` : `<button class="btn small gold" data-add="${k}" data-gid="${g.id}">Connect</button>`}</div>`; }).join('')}
     ${sv.ask && sv.seerr ? '<small class="hint">Both request servers are connected: the request site is used, since it covers books and manga too.</small>' : ''}</section>`;
 }
 // ── Server health: each connected service is asked a cheap question every 30 seconds while settings are open ──
@@ -164,12 +164,12 @@ async function probe(k, x) {
   if (k === 'jellyfin' && x.token) {
     const me = await Promise.race([http(x.url.replace(/\/$/, '') + '/Users/Me', { raw: true, headers: { Authorization: jf.authHeader(x.token) } }).catch(() => null), wait(8000)]);
     // Jellyfin 10.11 can reject a bare token; only call it expired if the full app header is refused too
-    if (me?.status === 401) return { level: 'slow', text: 'Sign-in expired · sign out and in again' };
+    if (me?.status === 401) return { level: 'slow', out: true, text: 'Sign-in expired · sign out and in again' };
   }
   // The request site and Seerr sign in with a cookie; if the app lost it, say so instead of showing Healthy
   if (k === 'ask' || k === 'seerr') {
     const me = await Promise.race([http(x.url.replace(/\/$/, '') + (k === 'ask' ? '/api/me' : '/api/v1/auth/me'), { raw: true }).catch(() => null), wait(8000)]);
-    if (me?.status === 401 || me?.status === 403) return { level: 'slow', text: 'Signed out · sign out and in again' };
+    if (me?.status === 401 || me?.status === 403) return { level: 'slow', out: true, text: 'Signed out · sign out and in again' };
   }
   return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
 }
@@ -181,6 +181,7 @@ async function checkHealth() {
       const key = `${g.id}:${k}`, h = await probe(k, x); HEALTH.set(key, h);
       document.querySelectorAll(`[data-health="${key}"]`).forEach((el) => { el.className = `srv-health h-${h.level}`; el.textContent = h.text; });
       document.querySelectorAll(`[data-hdot="${key}"]`).forEach((el) => { el.className = `srv-dot h-${h.level}`; el.title = h.text; });
+    document.querySelectorAll(`[data-reauth="${key}"]`).forEach((el) => { el.hidden = !h.out; });
     })));
   } finally { probing = false; }
 }
@@ -256,6 +257,14 @@ document.addEventListener('click', async (e) => {
     kw.disabled = true; kw.textContent = 'Waiting for you to sign in...'; err.textContent = '';
     try { groups.use(groups.home(url, f.dataset.gid || groups.active().id).id); await kv.signInWithWebsite(url); toast('Connected to Kavita', 'ok'); kw.closest('dialog').close(); emit('servers'); render(); }
     catch (ex) { err.textContent = ex.message; kw.disabled = false; kw.textContent = 'Sign in on the Kavita website'; }
+    return;
+  }
+  const ra = e.target.closest('[data-reauth]');
+  if (ra) {
+    const { kind, gid } = ra.dataset; if (gid) groups.use(gid); const was = groups.srv(kind) || {};
+    connectDialog(kind, gid);
+    const f = document.querySelector(`dialog form[data-connect="${kind}"]`);
+    if (f) { if (was.url) f.url.value = was.url; if (f.username && was.name) f.username.value = was.name; setTimeout(() => f.password?.focus(), 50); }
     return;
   }
   const c = e.target.closest('[data-add]'); if (c) { if (c.dataset.gid) groups.use(c.dataset.gid); return connectDialog(c.dataset.add, c.dataset.gid); }
