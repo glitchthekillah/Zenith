@@ -21,6 +21,14 @@ HOSTS.push('https://accounts.glitchthekillah.com');
 HOSTS.push('https://graphql.anilist.co');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 
+// Sign-in cookies (Seerr, the ask site) are kept in ZENITH_DATA between restarts, so an update doesn't sign everyone out
+const SESS = process.env.ZENITH_DATA ? path.join(process.env.ZENITH_DATA, 'sessions.json') : '';
+if (SESS) {
+  try { http.load(JSON.parse(fs.readFileSync(SESS, 'utf8'))); } catch {}
+  let t = null;
+  http.watch(() => { clearTimeout(t); t = setTimeout(() => { try { fs.writeFileSync(SESS + '.tmp', JSON.stringify(http.dump()), { mode: 0o600 }); fs.renameSync(SESS + '.tmp', SESS); } catch (e) { console.warn('Could not save sessions:', e.message); } }, 500); });
+}
+
 if (!HOSTS.length) console.warn('ZENITH_HOSTS is empty: set it to your Jellyfin (and Kavita, Seerr, ask site) addresses, separated by commas.');
 
 const readBody = (req, max = 2 * 1024 * 1024) => new Promise((ok, fail) => {
