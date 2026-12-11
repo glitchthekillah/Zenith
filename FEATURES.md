@@ -58,6 +58,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Plays count on Jellyfin and in Catalogued listening history (with now playing). Music pauses when a video starts.
 
 ## Local files (Windows, Mac, Linux)
+- Settings, Servers: a signed-out request site or Seerr shows Sign in again (address and name filled in).
 - Local files and library lists sort in natural order (Week 2 before Week 10).
 - Local videos show a preview still (made in the background, kept on the computer) and play a short muted clip on hover.
 - Local files: search bar that filters the open tab (movies, shows, music, videos) as you type; the search carries across tabs.
