@@ -180,3 +180,23 @@
 :root[data-style=frostfall] .vol .read-over span,:root[data-style=frostfall] .card .play-over span{background:repeating-radial-gradient(circle at 42% 40%,var(--f-w2,#3d2814) 0 3px,var(--f-w1,#4f341b) 3px 5px,var(--f-w2,#3d2814) 5px 7px)!important;color:#f3ead9!important;box-shadow:inset 0 0 0 2px var(--f-w3,#24170a),0 6px 16px rgba(0,0,0,.5)!important}
 /* The letter tile on each server card: a square of the window wood */
 :root[data-style=frostfall] .srv-orb{border-radius:3px!important;background:repeating-linear-gradient(0deg,var(--f-w2,#3d2814) 0 3px,var(--f-w1,#4f341b) 3px 5px,var(--f-w2,#3d2814) 5px 8px,var(--f-w3,#24170a) 8px 9px)!important;color:#f3ead9!important;font-family:var(--disp);font-style:italic;box-shadow:inset 0 0 0 2px var(--f-w3,#24170a),0 6px 14px rgba(0,0,0,.45)!important}
+
+/* Episode rows: frost creeps in from the row's edges; hovering is like holding a candle to the window. The still's
+   frost melts and its lamplight comes on, the frost on the row's edges thaws away and a warm glow rises behind the
+   text from the side of the picture. Nothing slides, so the snow on the frame stays put. */
+:root[data-style=frostfall] .episodes.big .ep{position:relative;isolation:isolate;transition:background .6s ease,border-color .6s ease}
+:root[data-style=frostfall] .episodes.big .ep::before,:root[data-style=frostfall] .episodes.big .ep::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;transition:opacity .9s cubic-bezier(.2,.7,.2,1)}
+:root[data-style=frostfall] .episodes.big .ep::before{box-shadow:inset 0 0 26px 2px rgba(220,236,252,.16);opacity:1}
+:root[data-style=frostfall] .episodes.big .ep::after{background:radial-gradient(120% 140% at 12% 50%,rgba(255,165,80,.16),rgba(255,140,60,.05) 45%,transparent 70%);opacity:0}
+:root[data-style=frostfall] .episodes.big .ep:hover,:root[data-style=frostfall] .episodes.big .ep:focus-within{transform:none;background:rgba(255,255,255,.03);border-color:rgba(255,200,140,.28)}
+:root[data-style=frostfall] .episodes.big .ep:hover::before,:root[data-style=frostfall] .episodes.big .ep:focus-within::before{opacity:0}
+:root[data-style=frostfall] .episodes.big .ep:hover::after,:root[data-style=frostfall] .episodes.big .ep:focus-within::after{opacity:1}
+:root[data-style=frostfall] .episodes.big .ep:hover .art img{transform:none}
+:root[data-style=frostfall] .episodes.big .ep:hover .card .art::before,:root[data-style=frostfall] .episodes.big .ep:focus-within .card .art::before{--f-melt:70%}
+:root[data-style=frostfall] .episodes.big .ep:hover .card .art{box-shadow:inset 0 0 0 1px rgba(25,12,5,.7),0 12px 30px rgba(0,0,0,.45),0 0 34px rgba(255,165,80,.22)!important;transition:box-shadow .8s ease}
+:root[data-style=frostfall] .episodes.big .ep:hover .card .art::after{box-shadow:inset 0 -30px 50px -20px rgba(255,170,90,.35)}
+:root[data-style=frostfall] .episodes.big .ep .art .num{transition:text-shadow .8s ease,color .8s ease}
+:root[data-style=frostfall] .episodes.big .ep:hover .art .num{color:#fff4e6;text-shadow:0 0 14px rgba(255,170,90,.75),0 2px 12px rgba(0,0,0,.8)}
+:root[data-style=frostfall] .episodes.big .ep h4{transition:color .8s ease}
+:root[data-style=frostfall] .episodes.big .ep:hover h4{color:#ffe7cc}
+@media (prefers-reduced-motion:reduce){:root[data-style=frostfall] .episodes.big .ep,:root[data-style=frostfall] .episodes.big .ep::before,:root[data-style=frostfall] .episodes.big .ep::after,:root[data-style=frostfall] .episodes.big .ep .art .num,:root[data-style=frostfall] .episodes.big .ep h4{transition:none}}
