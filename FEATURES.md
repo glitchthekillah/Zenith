@@ -8,6 +8,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - One server device per Zenith account: every device on the account shares the same Jellyfin device id per server (saved with the synced server sign-in), so new devices never count against device limits.
 - Connect several Jellyfin servers, plus Kavita (books, manga, comics) and request sites (Seerr / Jellyseerr / Ask). Content from every server is merged.
 - Each server loads on its own: Home, libraries and search show each server's results as they arrive, with a small loading card naming servers still pending.
+- Request site (Ask) on the same domain as the Jellyfin server accepts the app's Jellyfin sign-in, so it stays signed in while Jellyfin does.
 - Server health dots in Settings (green, yellow for slow or expired sign-in, red for down), checked every 30 seconds.
 - Zenith account (accounts.glitchthekillah.com): profiles, pictures, servers and settings sync to every device. Server sign-ins are encrypted on the device with your password.
 - Recovery code (download, regenerate), change password, signed-in devices list with sign-out, Manage account link.
@@ -28,7 +29,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Movie and show pages show the title logo art (plain text when there is none).
 - Search as you type across servers (poster, year, type, rating, watched, servers), keyboard navigation, recent searches. Everything / Movies / Shows / Anime / Books / Manga / Comics filters with grouped sections.
 - Detail pages: picture and sound badges (4K, HDR, HDR10+, Dolby Vision, Atmos, 5.1/7.1, CC), cast and crew scroller, Ends at time, ratings.
-- Episodes row: season cards with watched progress, opens on the season you're on (Jellyfin next up or Catalogued progress, whichever is further); seasons split into parts on AniList get a card per part; Mark season watched, Mark everything before this as watched, Random episode; episode download button.
+- Episodes row: season cards with watched progress, opens on the season you're on (Jellyfin next up or Catalogued progress, whichever is further); seasons split into parts on AniList get a card per part; Mark season watched, Mark everything before this as watched, Random episode; episode download button; Keep next 3 downloaded (smart downloads, desktop app, this device only): downloads the next 3 unwatched episodes and deletes watched ones from Downloads/Zenith, checked every 20 minutes.
 - Mark watched with Undo. Back and forward buttons (Alt+Left / Alt+Right). Back-to-top button. Own tooltips.
 - Right-click menu that fits what you clicked: play, play from start, open, mark watched, add to My list, remove from Continue watching, copy link, player controls, back, forward, reload, Home, Settings.
 
