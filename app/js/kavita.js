@@ -119,6 +119,7 @@ export const pageImage = (chapterId, page) => `${S().url}/api/Reader/image?chapt
 export const isBook = (format) => format === 3;
 
 // Lists merged from several servers come one server after another: put them back in one order
-const when = (...v) => Date.parse(v.find(Boolean) || 0) || 0;
-export const newestFirst = (list) => list.sort((a, b) => when(b.lastChapterAddedUtc, b.lastChapterAdded, b.createdUtc, b.created) - when(a.lastChapterAddedUtc, a.lastChapterAdded, a.createdUtc, a.created));
-export const lastReadFirst = (list) => list.sort((a, b) => when(b.latestReadDateUtc, b.latestReadDate, b.lastChapterAddedUtc) - when(a.latestReadDateUtc, a.latestReadDate, a.lastChapterAddedUtc));
+// Kavita's Utc dates come without a time zone mark; read them as UTC, not local time
+const utc = (x) => (x ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(x) ? x : x + 'Z') || 0 : 0), loc = (x) => (x ? Date.parse(x) || 0 : 0);
+export const newestFirst = (list) => list.sort((a, b) => (utc(b.lastChapterAddedUtc) || loc(b.lastChapterAdded) || utc(b.createdUtc) || loc(b.created)) - (utc(a.lastChapterAddedUtc) || loc(a.lastChapterAdded) || utc(a.createdUtc) || loc(a.created)));
+export const lastReadFirst = (list) => list.sort((a, b) => (utc(b.latestReadDateUtc) || loc(b.latestReadDate) || utc(b.lastChapterAddedUtc)) - (utc(a.latestReadDateUtc) || loc(a.latestReadDate) || utc(a.lastChapterAddedUtc)));

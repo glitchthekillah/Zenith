@@ -1,5 +1,5 @@
 // Reading (Kavita): libraries, a series' page, and the reader for manga, comics and books.
-import { $, $$, esc, icon, route, settings, save, toast, desktop, plural, loading, groups, splitId, gsuf } from './core.js';
+import { $, $$, esc, icon, route, settings, save, toast, desktop, plural, loading, groups, splitId } from './core.js';
 import * as kv from './kavita.js';
 import { anilist } from './meta.js';
 import { readCard, shelf, needServer } from './watch.js';
@@ -8,32 +8,38 @@ route('read', async (libId) => {
   if (libId) libId = splitId(libId);
   if (!kv.ready()) return needServer('Kavita');
   const all = async (fn) => (await Promise.all(groups.with('kavita').map((g) => Promise.resolve(groups.run(g, fn)).then((x) => groups.tag(g, x || [])).catch(() => [])))).flat();
-  // Libraries from every connected Kavita, not just the first, so a friend's server gets its chips too
+  // One tab per kind of library (Kavita's library type), with every server's libraries of that kind together,
+  // the same way the rest of the app shows all servers as one
   const libs = await all(() => kv.libraries());
-  const many = groups.many('kavita');
-  const libName = (l) => esc(l.name) + (many ? ` · ${esc(groups.nameOf(groups.byId(l._g)))}` : '');
-  const libOn = (l) => String(l.id) === String(libId) && (!many || l._g === groups.active().id);
+  const tabs = [];
+  for (const l of libs) { let t = tabs.find((x) => x.type === l.type); if (!t) tabs.push((t = { type: l.type, name: l.name, libs: [] })); t.libs.push(l); }
+  const chips = (on) => `<div class="chips"><a class="chip${on ? '' : ' on'}" href="#/read" style="text-decoration:none">Home</a>${tabs.map((t) => `<a class="chip${t === on ? ' on' : ''}" href="#/read/t${t.type}" style="text-decoration:none">${esc(t.name)}</a>`).join('')}</div>`;
   if (!libId) {
     const [deck, recent] = await Promise.all([all(() => kv.onDeck()), all(() => kv.recent())]);
     // One order across every server, not one server's whole list and then the next
     kv.newestFirst(recent); kv.lastReadFirst(deck);
     return `<div class="page-head"><div><span class="kicker">Read</span><h1>Your shelf</h1></div></div>
-      <div class="chips"><a class="chip on" href="#/read" style="text-decoration:none">Home</a>${libs.map((l) => `<a class="chip" href="#/read/${l.id}${gsuf(l)}" style="text-decoration:none">${libName(l)}</a>`).join('')}</div>
+      ${chips(null)}
       ${shelf('Keep reading', (deck || []).map(readCard).join(''))}${shelf('Recently added', (recent || []).map(readCard).join(''))}
       ${!deck?.length && !recent?.length ? '<div class="empty"><h2>Your shelf is empty</h2><p>Pick a library above.</p></div>' : ''}`;
   }
-  setTimeout(() => fillSeries(libId, 1), 0);
-  return `<div class="page-head"><div><span class="kicker">Read</span><h1>${esc(libs.find(libOn)?.name || 'Library')}</h1></div><p id="rd-count"></p></div>
-    <div class="chips"><a class="chip" href="#/read" style="text-decoration:none">Home</a>${libs.map((l) => `<a class="chip ${libOn(l) ? 'on' : ''}" href="#/read/${l.id}${gsuf(l)}" style="text-decoration:none">${libName(l)}</a>`).join('')}</div>
-    <div class="grid" id="rd-grid" data-lib="${esc(libId)}">${loading(18)}</div><div class="acts" style="justify-content:center;margin-top:20px"><button class="btn" id="rd-more" hidden>Load more</button></div>`;
+  // Old links point at one library on one server: open the tab it belongs to
+  const tab = /^t\d+$/.test(libId) ? tabs.find((t) => `t${t.type}` === libId) : tabs.find((t) => t.libs.some((l) => String(l.id) === String(libId) && (!groups.many('kavita') || l._g === groups.active().id)));
+  if (!tab) return `<div class="page-head"><div><span class="kicker">Read</span><h1>Library</h1></div></div>${chips(null)}<div class="empty"><h2>That library isn't on any of your servers</h2></div>`;
+  setTimeout(() => fillSeries(tab, 1), 0);
+  return `<div class="page-head"><div><span class="kicker">Read</span><h1>${esc(tab.name)}</h1></div><p id="rd-count"></p></div>
+    ${chips(tab)}
+    <div class="grid" id="rd-grid" data-lib="t${esc(tab.type)}">${loading(18)}</div><div class="acts" style="justify-content:center;margin-top:20px"><button class="btn" id="rd-more" hidden>Load more</button></div>`;
 });
-async function fillSeries(libId, page) {
+// A tab's series from every server's matching library, A to Z together
+async function fillSeries(tab, page) {
   const grid = $('#rd-grid'); if (!grid) return;
   try {
-    const list = await kv.seriesIn(libId, page, 60);
-    const html = (list || []).map((s) => readCard({ ...s, libraryName: '' })).join('');
+    const parts = await Promise.all(tab.libs.map((l) => { const g = groups.byId(l._g); return Promise.resolve(groups.run(g, () => kv.seriesIn(l.id, page, 60))).then((x) => groups.tag(g, x || [])).catch(() => []); }));
+    const list = parts.flat().sort((a, b) => String(a.sortName || a.name || '').localeCompare(String(b.sortName || b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+    const html = list.map((s) => readCard({ ...s, libraryName: '' })).join('');
     if (page === 1) grid.innerHTML = html || '<div class="empty" style="grid-column:1/-1"><h2>Nothing here yet</h2></div>'; else grid.insertAdjacentHTML('beforeend', html);
-    const more = $('#rd-more'); if (more) { more.hidden = (list || []).length < 60; more.onclick = () => fillSeries(libId, page + 1); }
+    const more = $('#rd-more'); if (more) { more.hidden = !parts.some((p) => p.length >= 60); more.onclick = () => fillSeries(tab, page + 1); }
   } catch (e) { grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><h2>Couldn't load this library</h2><p>${esc(e.message)}</p></div>`; }
 }
 

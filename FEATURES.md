@@ -69,7 +69,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Full video player for local files with side subtitle files; open in your own player if a format won't play. Read-only: files are never changed.
 
 ## Reading and requests
-- Kavita books, manga and comics (including Kavita site sign-in on Android). With several servers, every server's libraries get a Read tab (server name added), and merged shelves are sorted newest first / last read first.
+- Kavita books, manga and comics (including Kavita site sign-in on Android). Read tabs are one per kind of library (Kavita library type) with every server's matching libraries together, A to Z; merged shelves are sorted newest first / last read first.
 - Requests: detail pages with ratings, trailer, cast, crew, release info, budget and box office; pick which request server; per-server status; falls back to another server when one is down.
 
 ## Catalogued (Zenith Catalogued)
