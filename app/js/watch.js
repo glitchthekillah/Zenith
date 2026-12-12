@@ -238,6 +238,7 @@ route('home', () => defer(async (publish, alive) => {
   }
   if (groups.with('kavita').length) tasks.push((async () => {
     const [deck, fresh] = await Promise.all([fromAll('kavita', () => kv.onDeck()), fromAll('kavita', () => kv.recent())]);
+    kv.lastReadFirst(deck || []); kv.newestFirst(fresh || []);
     stats.read = (deck || []).length;
     add(20, shelf('Keep reading', (deck || []).map(readCard).join(''), '#/read'));
     add(21, shelf('New to read', (fresh || []).map(readCard).join(''), '#/read'));

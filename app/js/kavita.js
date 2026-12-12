@@ -117,3 +117,8 @@ export const volumeCover = (volumeId) => `${S().url}/api/Image/volume-cover?volu
 export const pageImage = (chapterId, page) => `${S().url}/api/Reader/image?chapterId=${chapterId}&page=${page}&apiKey=${S().apiKey}&extractPdf=true`;
 // Kavita format numbers: 0 image, 1 archive (comic/manga), 2 unknown, 3 epub, 4 pdf
 export const isBook = (format) => format === 3;
+
+// Lists merged from several servers come one server after another: put them back in one order
+const when = (...v) => Date.parse(v.find(Boolean) || 0) || 0;
+export const newestFirst = (list) => list.sort((a, b) => when(b.lastChapterAddedUtc, b.lastChapterAdded, b.createdUtc, b.created) - when(a.lastChapterAddedUtc, a.lastChapterAdded, a.createdUtc, a.created));
+export const lastReadFirst = (list) => list.sort((a, b) => when(b.latestReadDateUtc, b.latestReadDate, b.lastChapterAddedUtc) - when(a.latestReadDateUtc, a.latestReadDate, a.lastChapterAddedUtc));
