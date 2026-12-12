@@ -136,7 +136,11 @@ document.addEventListener('click', async (e) => {
   }
   const q = $('[data-quality]'); if (q) payload.profile = Number(q.value);
   b.disabled = true; const was = b.innerHTML; b.textContent = 'Requesting...';
-  const rg = groups.byId(b.closest('[data-req-g]')?.dataset.reqG) || groups.active();
+  // Books, comics and manga only work on a request site (Seerr can't take them), and their pages don't
+  // record a server, so send them to the active server's request site, else the first one that has one
+  const reading = ['book', 'manga', 'comic'].includes(payload.type);
+  const askG = reading ? (groups.active().servers?.ask?.name ? groups.active() : settings.groups.find((g) => g.servers?.ask?.name)) : null;
+  const rg = groups.byId(b.closest('[data-req-g]')?.dataset.reqG) || askG || groups.active();
   try { const r = await groups.run(rg, () => rq.request(payload)); toast(r.msg || 'Requested', 'ok'); b.outerHTML = `<span class="state pending">${esc(rq.STATUS[r.status] || 'Requested')} on ${esc(groups.nameOf(rg))}</span>`; }
   catch (err) { toast(err.message, 'bad'); b.disabled = false; b.innerHTML = was; }
 });
