@@ -459,10 +459,10 @@ ${sw('app.notify', 'Tell me when my requests are ready')}
 const jobs = new Map();
 on('download', (job) => {
   if (!desktop) return;
-  if (jobs.has(job.id) && !jobs.get(job.id).done && !jobs.get(job.id).error) return toast('Already downloading.');
+  if (jobs.has(job.id) && !jobs.get(job.id).done && !jobs.get(job.id).error) return job.quiet ? undefined : toast('Already downloading.');
   jobs.set(job.id, { ...job, got: 0, total: job.size, started: Date.now() });
   desktop.download({ id: job.id, url: job.url, name: job.name });
-  toast(`Downloading ${job.name}`); paintDl();
+  if (!job.quiet) toast(`Downloading ${job.name}`); paintDl();
 });
 desktop?.on((ch, d) => {
   if (ch === 'download') { const j = jobs.get(d.id); if (!j) return; Object.assign(j, d); if (d.error) toast(`Download failed: ${d.error}`, 'bad'); paintDl(); }

@@ -85,6 +85,10 @@ fn download(app: AppHandle, job: download::Job) -> bool { tauri::async_runtime::
 #[tauri::command]
 fn download_cancel(id: String) { download::cancel(&id) }
 #[tauri::command]
+fn download_list(app: AppHandle) -> Vec<String> { download::list(&app) }
+#[tauri::command]
+fn download_remove(app: AppHandle, name: String) -> bool { download::remove(&app, &name) }
+#[tauri::command]
 fn notify_cmd(app: AppHandle, title: String, body: Option<String>) { notify(&app, &title, body.as_deref().unwrap_or("")) }
 #[tauri::command]
 async fn update_check(app: AppHandle) -> Value { update::check(app).await }
@@ -247,7 +251,7 @@ pub fn run() {
         .manage(window::WinState(Default::default()))
         .manage(update::Pending::default())
         .manage(audio::Audio::default())
-        .invoke_handler(tauri::generate_handler![convert::convert_prepare, convert::convert_have, audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, notify_cmd, update_check, update_install, discord_set, web_login, migrated, local::library_get, local::library_scan, local::library_add, local::library_remove, local::library_open, crash::crash_take])
+        .invoke_handler(tauri::generate_handler![convert::convert_prepare, convert::convert_have, audio_open, audio_write, audio_flush, audio_close, http, http_forget, info, win, open, show_file, save_text, download, download_cancel, download_list, download_remove, notify_cmd, update_check, update_install, discord_set, web_login, migrated, local::library_get, local::library_scan, local::library_add, local::library_remove, local::library_open, crash::crash_take])
         .setup(|app| {
             { use tauri::Manager; if let Ok(d) = app.path().app_data_dir() { crash::init(d); } }
             let h = app.handle().clone();

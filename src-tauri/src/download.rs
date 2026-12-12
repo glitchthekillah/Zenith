@@ -23,6 +23,22 @@ pub fn safe_name(name: &str) -> String {
     if cut.is_empty() { "video".into() } else { cut }
 }
 
+fn folder(app: &AppHandle) -> Option<std::path::PathBuf> { app.path().download_dir().ok().map(|d| d.join("Zenith")) }
+
+/// File names already in Downloads/Zenith (smart downloads use this to skip what's there)
+pub fn list(app: &AppHandle) -> Vec<String> {
+    let Some(dir) = folder(app) else { return vec![] };
+    std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.ends_with(".part")).collect()).unwrap_or_default()
+}
+
+/// Deletes one finished download by name. Only ever inside Downloads/Zenith: the name is cleaned the same way
+/// downloads are saved, so it can't point anywhere else.
+pub fn remove(app: &AppHandle, name: &str) -> bool {
+    let Some(dir) = folder(app) else { return false };
+    let file = dir.join(safe_name(name));
+    file.parent() == Some(dir.as_path()) && std::fs::remove_file(file).is_ok()
+}
+
 pub fn cancel(id: &str) { if let Some(f) = running().lock().unwrap().get(id) { f.store(true, Ordering::SeqCst); } }
 
 pub async fn run(app: AppHandle, job: Job) {

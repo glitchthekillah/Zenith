@@ -36,6 +36,8 @@
   saveText: (name, text) => invoke('save_text', { name, text }),
     download: (job) => invoke('download', { job }),
     cancelDownload: (id) => invoke('download_cancel', { id }),
+  listDownloads: () => invoke('download_list'),
+  removeDownload: (name) => invoke('download_remove', { name }),
     notify: (title, body) => invoke('notify_cmd', { title: String(title), body: body == null ? null : String(body) }),
     checkUpdates: () => invoke('update_check'),
     installUpdate: () => invoke('update_install'),

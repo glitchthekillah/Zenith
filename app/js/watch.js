@@ -592,7 +592,7 @@ async function seasonsBlock(series, seasonId, owner = groups.active()) {
   const cur = seasons.find((s) => s.Id === seasonId) || (want && seasons.find((s) => s.IndexNumber === want)) || seasons.find((s) => !s.UserData?.Played && s.IndexNumber > 0) || seasons[0];
   let eps = remember(groups.tag(owner, await groups.run(owner, () => jf.episodes(series.Id, cur.Id))));
   { const ps = ci.parts[cur.IndexNumber]; if (ps && ps.length > 1 && ps.every((p) => p.eps)) { const r = partPick.id === cur.Id ? [partPick.from, partPick.to] : [1, ps[0].eps]; eps = eps.filter((e) => e.IndexNumber >= r[0] && e.IndexNumber <= r[1]); } }
-  return `<section class="row" data-g="${esc(owner.id)}"><div class="row-head ep-head"><h3>Episodes</h3><span class="ep-tools" style="display:flex;gap:8px"><button class="btn small" data-random-ep="${series.Id}" title="Play a random episode">${icon('shuffle')} Random episode</button>${cur.UserData && !cur.UserData.Played ? `<button class="btn small" data-watched="${cur.Id}">${icon('check')} Mark season watched</button>` : ''}</span></div>
+  return `<section class="row" data-g="${esc(owner.id)}"><div class="row-head ep-head"><h3>Episodes</h3><span class="ep-tools" style="display:flex;gap:8px;flex-wrap:wrap">${smartBtn(owner, series)}<button class="btn small" data-random-ep="${series.Id}" title="Play a random episode">${icon('shuffle')} Random episode</button>${cur.UserData && !cur.UserData.Played ? `<button class="btn small" data-watched="${cur.Id}">${icon('check')} Mark season watched</button>` : ''}</span></div>
     <div class="season-pick">${seasons.flatMap((s) => { const ps = ci.parts[s.IndexNumber]; if (!ps || ps.length < 2 || ps.some((p) => !p.eps)) return [s]; let from = 1; return ps.map((p) => { const r = { ...s, Name: p.name, ChildCount: p.eps, _range: [from, from + p.eps - 1] }; from += p.eps; return r; }); }).map((s) => { const pic = jf.img(s, 'Primary', 240) || jf.img(series, 'Primary', 240); const n = s.ChildCount; const on = s.Id === cur.Id && (!s._range || (partPick.id === s.Id ? partPick.from === s._range[0] : s._range[0] === 1));
       return `<a class="season ${on ? 'on' : ''}" href="#/item/${series.Id}/${s.Id}"${s._range ? ` data-part="${s.Id}:${s._range[0]}:${s._range[1]}"` : ''}>${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}<span class="season-in"><b>${esc(s.Name)}</b>${n ? `<small>${(() => { const left = s.UserData?.UnplayedItemCount; const seen = left != null ? Math.max(0, n - left) : 0; return seen && seen < n ? `${seen} of ${n} watched` : `${n} episode${n === 1 ? '' : 's'}`; })()}</small>` : ''}</span>${n && s.UserData?.UnplayedItemCount != null && s.UserData.UnplayedItemCount < n && !s.UserData?.Played ? `<span class="season-prog"><i style="width:${Math.round((n - s.UserData.UnplayedItemCount) / n * 100)}%"></i></span>` : ''}${s.UserData?.Played ? `<span class="check">${icon('check')}</span>` : ''}</a>`; }).join('')}</div>
     <div class="episodes ${settings.app.covers ? 'big' : 'compact'}">${eps.map((e) => { const tp = tpInfo(e); return `<div class="ep" data-id="${e.Id}">
@@ -806,7 +806,7 @@ document.addEventListener('click', async (e) => {
   if (dl && desktop) {
     const it = known(dl.dataset.download) || await jf.item(dl.dataset.download);
     const src = it.MediaSources?.[0] || (await jf.item(it.Id)).MediaSources?.[0];
-    const name = (it.Type === 'Episode' ? `${it.SeriesName} S${String(it.ParentIndexNumber).padStart(2, '0')}E${String(it.IndexNumber).padStart(2, '0')} ${it.Name}` : `${it.Name}${it.ProductionYear ? ` (${it.ProductionYear})` : ''}`) + '.' + (src?.Container || 'mkv').split(',')[0];
+    const name = dlName(it, src);
     emit('download', { id: it.Id, name, url: jf.downloadUrl(it.Id), size: src?.Size || 0 });
     return;
   }
@@ -868,4 +868,56 @@ document.addEventListener('click', async (e) => {
     todo.forEach((x) => x.querySelectorAll('[data-watched], .check').forEach((n) => n.classList?.add('on')));
     toast(`Marked ${todo.length} episode${todo.length === 1 ? '' : 's'} as watched`, 'ok', async () => { await groups.run(g, () => Promise.all(todo.map((x) => jf.setWatched(x.dataset.id, false)))); todo.forEach((x) => x.querySelector('[data-watched]')?.classList.remove('on')); });
   } catch (err) { toast(err.message, 'bad'); }
+});
+
+// ---- Smart downloads: keep the next few episodes of a show downloaded, and delete them once they're watched ----
+const SMART_N = 3;
+// Kept on this device only: turning it on for a show on your PC shouldn't fill your phone too
+const SMART = (() => { try { return JSON.parse(localStorage.getItem('zenith-smart') || '{}'); } catch { return {}; } })();
+const saveSmart = () => { try { localStorage.setItem('zenith-smart', JSON.stringify(SMART)); } catch {} };
+const dlName = (it, src) => (it.Type === 'Episode' ? `${it.SeriesName} S${String(it.ParentIndexNumber).padStart(2, '0')}E${String(it.IndexNumber).padStart(2, '0')} ${it.Name}` : `${it.Name}${it.ProductionYear ? ` (${it.ProductionYear})` : ''}`) + '.' + (src?.Container || 'mkv').split(',')[0];
+// The same clean-up the app does when it saves the file, so names can be compared with what's on disk
+const savedName = (n) => { let c = String(n).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').split(' ').filter(Boolean).join(' ').trim(); c = [...c].slice(0, 150).join('').trim().replace(/\.+$/, ''); return c || 'video'; };
+const smartKey = (g, id) => `${g?.id}:${id}`;
+const smartOn = (g, id) => !!SMART[smartKey(g, id)];
+function smartBtn(g, series) {
+  if (!desktop?.listDownloads || !series?.Id) return '';
+  const on = smartOn(g, series.Id);
+  return `<button class="btn small${on ? ' on' : ''}" data-smart-dl="${series.Id}" title="${on ? 'Turn off: files already downloaded stay' : 'Downloads the next ' + SMART_N + ' episodes you haven\'t watched, and deletes them once you have'}">${icon(on ? 'check' : 'download')} ${on ? `Keeping next ${SMART_N}` : `Keep next ${SMART_N} downloaded`}</button>`;
+}
+let smarting = false;
+export async function smartSync() {
+  const list = Object.entries(SMART);
+  if (!desktop?.listDownloads || smarting || !list.length) return;
+  smarting = true;
+  try {
+    const have = new Set(await desktop.listDownloads().catch(() => []));
+    for (const [key, v] of list) {
+      const i = key.indexOf(':'), g = groups.byId(key.slice(0, i)), sid = key.slice(i + 1);
+      if (!g) continue;
+      const eps = await groups.run(g, () => jf.episodes(sid)).catch(() => null);
+      if (!eps) continue;
+      const real = eps.filter((x) => x.LocationType !== 'Virtual');
+      // Watched ones go
+      for (const e of real) { const n = savedName(dlName(e, e.MediaSources?.[0])); if (e.UserData?.Played && have.has(n)) { await desktop.removeDownload(n).catch(() => {}); have.delete(n); } }
+      // The next unwatched ones come
+      for (const e of real.filter((x) => !x.UserData?.Played).slice(0, v.n || SMART_N)) {
+        const src = e.MediaSources?.[0], n = dlName(e, src);
+        if (have.has(savedName(n))) continue;
+        await groups.run(g, async () => emit('download', { id: e.Id, name: n, url: jf.downloadUrl(e.Id), size: src?.Size || 0, quiet: true }));
+      }
+    }
+  } finally { smarting = false; }
+}
+if (desktop?.listDownloads) { setTimeout(smartSync, 30000); setInterval(smartSync, 20 * 60e3); }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-smart-dl]');
+  if (!b) return;
+  e.preventDefault();
+  const g = groups.byId(b.closest('[data-g]')?.dataset.g) || groups.active(), id = b.dataset.smartDl, key = smartKey(g, id);
+    if (SMART[key]) { delete SMART[key]; toast('Smart downloads off for this show. Episodes already downloaded stay.'); }
+  else { SMART[key] = { n: SMART_N }; toast(`Downloading the next ${SMART_N} episodes. Watched ones are deleted to make room.`, 'ok'); }
+  saveSmart();
+  b.outerHTML = smartBtn(g, { Id: id });
+  smartSync();
 });
