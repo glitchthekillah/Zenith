@@ -151,7 +151,7 @@ function srvCard(g) {
 // ── Server health: each connected service is asked a cheap question every 30 seconds while settings are open ──
 const HEALTH = new Map();
 const PROBE = { jellyfin: '/System/Info/Public', kavita: '/api/health', seerr: '/api/v1/status', ask: '' };
-async function probe(k, x) {
+async function probe(k, x, g) {
   let host = ''; try { host = new URL(x.url).host; } catch {}
   const t0 = performance.now(), wait = (ms) => new Promise((r) => setTimeout(() => r({ timeout: true }), ms));
   const r = await Promise.race([http(x.url.replace(/\/$/, '') + PROBE[k], { raw: true }).catch((e) => ({ error: e })), wait(8000)]);
@@ -168,7 +168,7 @@ async function probe(k, x) {
   }
   // The request site and Seerr sign in with a cookie; if the app lost it, say so instead of showing Healthy
   if (k === 'ask' || k === 'seerr') {
-    const me = await Promise.race([http(x.url.replace(/\/$/, '') + (k === 'ask' ? '/api/me' : '/api/v1/auth/me'), { raw: true }).catch(() => null), wait(8000)]);
+    const me = await Promise.race([http(x.url.replace(/\/$/, '') + (k === 'ask' ? '/api/me' : '/api/v1/auth/me'), { raw: true, headers: k === 'ask' ? rq.askAuth(g) : {} }).catch(() => null), wait(8000)]);
     if (me?.status === 401 || me?.status === 403) return { level: 'slow', out: true, text: 'Signed out · sign out and in again' };
   }
   return ms > 1500 ? { level: 'slow', text: `Slow · took ${(ms / 1000).toFixed(1)} s to answer` } : { level: 'ok', text: `Healthy · ${ms} ms` };
@@ -178,7 +178,7 @@ async function checkHealth() {
   if (probing || !document.querySelector('[data-health]')) return; probing = true;
   try {
     await Promise.all(groups.list().flatMap((g) => Object.entries(g.servers || {}).filter(([k, x]) => x?.url && k in PROBE).map(async ([k, x]) => {
-      const key = `${g.id}:${k}`, h = await probe(k, x); HEALTH.set(key, h);
+      const key = `${g.id}:${k}`, h = await probe(k, x, g); HEALTH.set(key, h);
       document.querySelectorAll(`[data-health="${key}"]`).forEach((el) => { el.className = `srv-health h-${h.level}`; el.textContent = h.text; });
       document.querySelectorAll(`[data-hdot="${key}"]`).forEach((el) => { el.className = `srv-dot h-${h.level}`; el.title = h.text; });
     document.querySelectorAll(`[data-reauth="${key}"]`).forEach((el) => { el.hidden = !h.out; });

@@ -217,7 +217,7 @@ startProfiles();
 // Seerr and ask-site sign-ins are cookies that end when the app closes; check and ask again if needed
 setTimeout(async () => {
   try {
-    if (settings.servers.ask?.name) await (await import('./core.js')).http(settings.servers.ask.url + '/api/me');
+    if (settings.servers.ask?.name) await (await import('./core.js')).http(settings.servers.ask.url + '/api/me', { headers: (await import('./requests.js')).askAuth() });
   } catch (e) { if (e.status === 401) toast('Sign in to the request site again in settings.'); }
   try { if (settings.servers.seerr?.userId) await (await import('./seerr.js')).me(); } catch (e) { if (e.status === 401 || e.status === 403) toast('Sign in to Seerr again in settings.'); }
 }, 4000);

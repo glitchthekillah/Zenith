@@ -4,9 +4,17 @@
 // When both are set up, the ask site is used (it covers everything).
 import { http, settings, save, groups } from './core.js';
 import * as seerr from './seerr.js';
+import { authHeader } from './jellyfin.js';
 
 const A = () => groups.srv('ask');
-const ask = (path, opts = {}) => http(A().url + path, { ...opts, headers: { 'x-ask': '1', ...(opts.headers || {}) } });
+// The request site can also take this server's Jellyfin sign-in, so the app stays signed in there as long as
+// Jellyfin works (the site's own cookie still works too). Only sent when both are on the same domain.
+const base = (u) => { try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; } };
+export const askAuth = (g) => {
+  const a = g ? g.servers?.ask : A(), j = g ? g.servers?.jellyfin : groups.srv('jellyfin');
+  return a?.url && j?.token && base(a.url) === base(j.url) ? { 'x-jellyfin-auth': authHeader(j.token) } : {};
+};
+const ask = (path, opts = {}) => http(A().url + path, { ...opts, headers: { 'x-ask': '1', ...askAuth(), ...(opts.headers || {}) } });
 // What lists and searches returned, so a title's page has what its card had
 export const seen = new Map();
 const keep = (d) => { for (const x of [...(d?.items || []), ...(d?.video || []), ...(d?.reading || [])]) seen.set(x.key, x); return d; };
