@@ -209,5 +209,7 @@
   :root[data-style=frostfall] .hero::before{opacity:.3}
   :root[data-style=frostfall] .hero::after{background:linear-gradient(0deg,rgba(6,10,17,.94) 0,rgba(6,10,17,.7) 45%,rgba(6,10,17,.15) 75%,transparent)!important}
   :root[data-style=frostfall] .hero p{color:#b9c6d6}
-  :root[data-style=frostfall] .hero-split .hero-dots{top:auto;bottom:12px;left:50%;right:auto;transform:translateX(-50%)}
+  :root[data-style=frostfall] .hero-split .hero-ctrl{top:auto;bottom:14px;right:14px}
+  :root[data-style=frostfall] .hero-split .hero-in{padding-bottom:64px}
+  :root[data-style=frostfall] .hello .kicker{letter-spacing:.08em!important;font-size:11px}
 }
