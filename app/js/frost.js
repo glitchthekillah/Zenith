@@ -107,8 +107,10 @@
     cap._seed = seedN++ * 7919; el.append(cap); shape(el, cap); ro.observe(el);
   };
   const stain = (el, force) => { if (!force && el._ws) return; el._ws ||= seedN++ * 7919; el.style.setProperty('--f-wood', wood(el._ws)); };
-  const scan = () => { if (!on) return; document.querySelectorAll(FRAME).forEach((el) => stain(el)); document.querySelectorAll(SEL).forEach(add); document.querySelectorAll('.cz-stars').forEach((el) => stars(el, seedN++ * 104729)); };
-  const clear = () => { ro.disconnect(); document.querySelectorAll('.ff-stars').forEach((el) => { el.innerHTML = el._orig; el._orig = null; el.classList.remove('ff-stars'); }); document.querySelectorAll('.frost-cap').forEach((c) => c.remove()); document.querySelectorAll(FRAME).forEach((el) => el.style.removeProperty('--f-wood')); };
+  const scan = () => { if (!on) return; document.querySelectorAll(FRAME).forEach((el) => stain(el)); document.querySelectorAll(SEL).forEach(add); document.querySelectorAll('.cz-stars').forEach((el) => stars(el, seedN++ * 104729));
+    // Rating stars beside the text (banner, details) become the same ice star
+    document.querySelectorAll('.star>svg.i:not(.ff-ice)').forEach((sv) => { iceDefs(); sv._orig = sv.innerHTML; sv.innerHTML = STARS[0]; sv.classList.add('ff-ice'); }); };
+  const clear = () => { ro.disconnect(); document.querySelectorAll('svg.ff-ice').forEach((sv) => { if (sv._orig != null) sv.innerHTML = sv._orig; sv._orig = null; sv.classList.remove('ff-ice'); }); document.querySelectorAll('.ff-stars').forEach((el) => { el.innerHTML = el._orig; el._orig = null; el.classList.remove('ff-stars'); }); document.querySelectorAll('.frost-cap').forEach((c) => c.remove()); document.querySelectorAll(FRAME).forEach((el) => el.style.removeProperty('--f-wood')); };
 
   const sync = () => {
     const want = document.documentElement.dataset.style === 'frostfall';

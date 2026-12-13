@@ -213,3 +213,6 @@
   :root[data-style=frostfall] .hero-split .hero-in{padding-bottom:64px}
   :root[data-style=frostfall] .hello .kicker{letter-spacing:.08em!important;font-size:11px}
 }
+
+/* The rating star beside text is the ice star, a touch bigger so its points read */
+:root[data-style=frostfall] .star>svg.ff-ice{width:15px;height:15px;overflow:visible;filter:drop-shadow(0 0 2px rgba(159,210,245,.45))}

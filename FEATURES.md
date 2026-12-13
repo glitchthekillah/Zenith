@@ -1,4 +1,4 @@
-# Zenithfin features
+﻿# Zenithfin features
 
 What the app does today. Keep this up to date with every change that adds, changes or removes a feature, so new work can start here instead of digging through the code.
 
@@ -51,7 +51,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Stalled streams reload on their own; clear errors instead of endless loading.
 
 ## Music
-- Music tab: albums, artists, songs, playlists, search. Spotify-style layout (Your Library, page, Now playing panel).
+- Music tab: albums, artists, songs, playlists, search. Spotify-style layout (Your Library, page, Now playing panel). Pulls from every connected Jellyfin server at once; each song plays and reports from its own server.
 - Gapless playback, shuffle, repeat, queue (your additions first, Next from, Recently played), volume, media keys and lock screen controls.
 - Now playing full screen with timed lyrics (from Jellyfin, tags or .lrc files).
 - Playlists saved on Jellyfin; Zenith playlists that mix server songs and local files. Liked Songs.

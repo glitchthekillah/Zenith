@@ -844,7 +844,10 @@ body.playing #server-loading,body.mini #server-loading{display:none}
 .hero .meta .dot{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.5}
 .hero .meta .rated{padding:1px 6px;border:1px solid rgba(255,255,255,.35);border-radius:5px;font-size:12px;line-height:1.4}
 .hero .meta .star{display:inline-flex;align-items:center;gap:4px;color:#ffd08a}
-.hero .meta .star .i{width:13px;height:13px;fill:currentColor;stroke:none}
+.hero .meta .star .i{width:13px;height:13px;fill:currentColor;stroke:none;align-self:center}
+/* The rating sits on the same baseline as the year, runtime and genres */
+.hero .meta .mi:has(.star){display:inline-flex;align-items:baseline}
+.hero .meta .star{align-items:baseline;line-height:inherit}
 .hero .acts{align-items:center}
 .hero .acts .btn small{margin-left:4px;font-weight:500;opacity:.75}
 .hero .acts .btn:not(.gold){background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:#fff}

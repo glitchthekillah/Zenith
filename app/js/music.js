@@ -1,7 +1,7 @@
 // Music from Jellyfin: albums, artists, songs and playlists, played with no gap between songs.
 // Songs are fetched whole and decoded, then each one is scheduled to start on the exact sample the last one ends,
 // which is the only way a browser can play a live album or a DJ mix without a click or a pause between tracks.
-import { $, $$, esc, icon, route, settings, save, toast, modal, confirmBox, fmtTime, plural, loading, http, desktop, render } from './core.js';
+import { $, $$, esc, icon, route, settings, save, toast, modal, confirmBox, fmtTime, plural, loading, http, desktop, render, groups, splitId, gsuf } from './core.js';
 import * as jf from './jellyfin.js';
 import { needServer } from './watch.js';
 import { account } from './account.js';
@@ -17,6 +17,14 @@ const albums = (o = {}) => q({ IncludeItemTypes: 'MusicAlbum', SortBy: 'SortName
 const tracksOf = (albumId) => q({ ParentId: albumId, IncludeItemTypes: AUDIO, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: '500' }).then((r) => r.Items || []);
 const artists = (o = {}) => jf.music(`/Artists/AlbumArtists?${new URLSearchParams({ UserId: jf.userId(), Fields: 'PrimaryImageAspectRatio', SortBy: 'SortName', Limit: '60', ImageTypeLimit: '1', ...o })}`);
 const playlists = () => q({ IncludeItemTypes: 'Playlist', SortBy: 'SortName', MediaTypes: AUDIO }).then((r) => (r.Items || []).filter((p) => p.MediaType === AUDIO || !p.MediaType));
+// Every server's music, not just the one in use: each list is asked of every Jellyfin, tagged with where it came from, then merged
+const everywhere = async (fn) => (await Promise.all(groups.with('jellyfin').map((g) => Promise.resolve().then(() => groups.run(g, fn))
+  .then((r) => groups.tag(g, Array.isArray(r) ? r : r?.Items || [])).catch(() => [])))).flat();
+const SORT = { SortName: (x) => (x.SortName || x.Name || '').toLowerCase(), DateCreated: (x) => x.DateCreated || '', DatePlayed: (x) => x.UserData?.LastPlayedDate || '', PlayCount: (x) => x.UserData?.PlayCount || 0 };
+const merged = (list, by = 'SortName', order = 'Ascending', n = Infinity) => { const k = SORT[by] || SORT.SortName, d = order === 'Descending' ? -1 : 1;
+  return [...list].sort((a, b) => (k(a) > k(b) ? d : k(a) < k(b) ? -d : 0)).slice(0, n); };
+// A song plays from, and reports back to, the server it came from
+const inG = (t, fn) => { const g = t?._g && groups.byId(t._g); return g ? groups.run(g, fn) : fn(); };
 const playlistItems_ = (id) => jf.music(`/Playlists/${id}/Items?${new URLSearchParams({ UserId: jf.userId(), Fields: FIELDS })}`).then((r) => r.Items || []);
 
 // ── Files on this computer (desktop app): scanned by the app, played through zlocal:// ──
@@ -32,12 +40,12 @@ const artOfJf = (it, w = 300) => jf.img(it, 'Primary', w) || (it.AlbumId && it.A
 const by = (t) => t.AlbumArtist || (t.Artists || []).join(', ') || '';
 const secs = (t) => (t.RunTimeTicks || 0) / 1e7;
 const square = (it, sub, href) => `<a class="card" href="${href}"><div class="art square">${artOf(it) ? `<img loading="lazy" src="${esc(artOf(it))}" alt="">` : `<span class="ph">${icon('music')}</span>`}</div><div class="meta"><b>${esc(it.Name)}</b><small>${esc(sub || '')}</small></div></a>`;
-const albumCard = (a) => square(a, [a.AlbumArtist, a.ProductionYear].filter(Boolean).join(' · '), `#/album/${a.Id}`);
-const artistCard = (a) => square(a, a.AlbumCount ? plural(a.AlbumCount, 'album') : 'Artist', `#/artist/${a.Id}`);
-const listCard = (p) => square(p, `${p._z ? 'Zenithfin · ' : ''}${p.ChildCount ? plural(p.ChildCount, 'song') : 'Playlist'}`, p._z ? `#/zlist/${p.Id.slice(1)}` : `#/playlist/${p.Id}`);
+const albumCard = (a) => square(a, [a.AlbumArtist, a.ProductionYear].filter(Boolean).join(' · '), `#/album/${a.Id}${gsuf(a)}`);
+const artistCard = (a) => square(a, a.AlbumCount ? plural(a.AlbumCount, 'album') : 'Artist', `#/artist/${a.Id}${gsuf(a)}`);
+const listCard = (p) => square(p, `${p._z ? 'Zenithfin · ' : ''}${p.ChildCount ? plural(p.ChildCount, 'song') : 'Playlist'}`, p._z ? `#/zlist/${p.Id.slice(1)}` : `#/playlist/${p.Id}${gsuf(p)}`);
 // Songs are kept by id between pages, so any row can be played from its list
 const known = new Map();
-const keep = (list) => { list.forEach((t) => known.set(t.Id, t)); return list; };
+const keep = (list) => { list.forEach((t) => { if (t && !t._local && !t._g) t._g = groups.active()?.id; known.set(t.Id, t); }); return list; };
 // Songs as a Spotify-style table: number (play on hover), cover, title and artist, album, liked, length, more
 settings.music.liked = settings.music.liked || []; // liked files on this computer (server songs use Jellyfin's favourites)
 const isLiked = (t) => (t._local ? settings.music.liked.includes(t.Id) : !!t.UserData?.IsFavorite);
@@ -48,7 +56,7 @@ function trackRows(list, { album = false, playlist = '' } = {}) {
   return `<div class="trk-list tbl${album ? ' album' : ''}" data-ids="${ids}"><div class="trk-head"><span class="h-n">#</span><span>Title</span>${album ? '' : '<span>Album</span>'}<span></span><span class="h-d">${icon('clock')}</span><span></span></div>${list.map((t, i) => `<div class="trk${player.now?.Id === t.Id ? ' on' : ''}" data-tid="${t.Id}" data-i="${i}" tabindex="0">
     <span class="trk-n"><i>${album ? t.IndexNumber || i + 1 : i + 1}</i>${icon('play', 'hov')}${icon('pause', 'hpause')}<span class="eqb"><b></b><b></b><b></b></span></span>
     <span class="trk-t">${album ? '' : artOf(t, 80) ? `<img loading="lazy" src="${esc(artOf(t, 80))}" alt="">` : `<span class="lib-art" style="width:40px;height:40px">${icon('music')}</span>`}<span><b>${esc(t.Name)}</b><small>${t.ArtistItems?.length ? t.ArtistItems.map((a) => `<a href="#/artist/${a.Id}">${esc(a.Name)}</a>`).join(', ') : esc(by(t))}</small></span></span>
-    ${album ? '' : `<span class="trk-al">${t._local ? `<a href="#/lalbum/${encodeURIComponent(albumKey(t._local))}">${esc(t.Album || '')}</a>` : t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album || '')}</a>` : esc(t.Album || '')}</span>`}
+    ${album ? '' : `<span class="trk-al">${t._local ? `<a href="#/lalbum/${encodeURIComponent(albumKey(t._local))}">${esc(t.Album || '')}</a>` : t.AlbumId ? `<a href="#/album/${t.AlbumId}${gsuf(t)}">${esc(t.Album || '')}</a>` : esc(t.Album || '')}</span>`}
     ${heart(t)}<span class="trk-d">${fmtTime(secs(t))}</span>
     <button class="icon-btn small" data-trk-menu="${t.Id}"${playlist ? ` data-entry="${esc(t.PlaylistItemId || '')}" data-pl="${playlist}"` : ''} aria-label="More">${icon('list')}</button></div>`).join('')}</div>`;
 }
@@ -63,10 +71,10 @@ route('music', async (tab = '') => {
   if (!jf.ready() && tab !== 'playlists') return needServer('Jellyfin');
   if (!tab) {
     const [recent, added, lists, played] = await Promise.all([
-      q({ IncludeItemTypes: AUDIO, SortBy: 'DatePlayed', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' }).then((r) => r.Items || []).catch(() => []),
-      albums({ SortBy: 'DateCreated', SortOrder: 'Descending', Limit: '18' }).then((r) => r.Items || []).catch(() => []),
-      playlists().then((l) => [...settings.music.lists.map((x) => ({ Id: 'z' + x.id, Name: x.name, ChildCount: x.items.length, _z: true })), ...l]).catch(() => []),
-      q({ IncludeItemTypes: AUDIO, SortBy: 'PlayCount', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' }).then((r) => r.Items || []).catch(() => [])]);
+      everywhere(() => q({ IncludeItemTypes: AUDIO, SortBy: 'DatePlayed', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' })).then((l) => merged(l, 'DatePlayed', 'Descending', 12)),
+      everywhere(() => albums({ SortBy: 'DateCreated', SortOrder: 'Descending', Limit: '18' })).then((l) => merged(l, 'DateCreated', 'Descending', 18)),
+      everywhere(() => playlists()).then((l) => [...settings.music.lists.map((x) => ({ Id: 'z' + x.id, Name: x.name, ChildCount: x.items.length, _z: true })), ...merged(l)]),
+      everywhere(() => q({ IncludeItemTypes: AUDIO, SortBy: 'PlayCount', SortOrder: 'Descending', Filters: 'IsPlayed', Limit: '12' })).then((l) => merged(l, 'PlayCount', 'Descending', 12))]);
     const empty = !recent.length && !added.length && !lists.length;
     return `${head('Music', 'Your music', '<div class="acts" style="margin-top:12px">' + (player.now ? '<a class="btn" href="#/nowplaying">' + icon('play') + ' Now playing</a>' : '') + '<button class="btn gold" data-mus-shuffle-all>' + icon('shuffle') + ' Shuffle everything</button><button class="btn" data-mus-newpl>' + icon('plus') + ' New playlist</button></div>')}${chips('')}
       ${empty ? '<div class="empty"><h2>No music yet</h2><p>Add a Music library to your Jellyfin server and your albums show up here.</p></div>' : ''}
@@ -85,26 +93,29 @@ async function fill(tab, start, term = $('#mus-q')?.value.trim() || '') {
   const box = $('#mus-list'); if (!box) return;
   const N = tab === 'songs' ? 200 : 60, o = { StartIndex: String(start), Limit: String(N), ...(term ? { SearchTerm: term } : {}) };
   try {
-    const r = tab === 'albums' ? await albums(o) : tab === 'artists' ? await artists(o) : tab === 'songs' ? await q({ IncludeItemTypes: AUDIO, SortBy: 'SortName', ...o })
-      : { Items: [...settings.music.lists.map((l) => ({ Id: 'z' + l.id, Name: l.name, ChildCount: l.items.length, _z: true })), ...(jf.ready() ? await playlists() : [])].filter((p) => !term || p.Name.toLowerCase().includes(term.toLowerCase())) };
+    const all = (fn) => everywhere(fn).then((l) => ({ Items: merged(l), full: l.length >= N }));
+    const r = tab === 'albums' ? await all(() => albums(o)) : tab === 'artists' ? await all(() => artists(o)) : tab === 'songs' ? await all(() => q({ IncludeItemTypes: AUDIO, SortBy: 'SortName', ...o }))
+      : { Items: [...settings.music.lists.map((l) => ({ Id: 'z' + l.id, Name: l.name, ChildCount: l.items.length, _z: true })), ...(jf.ready() ? merged(await everywhere(() => playlists())) : [])].filter((p) => !term || p.Name.toLowerCase().includes(term.toLowerCase())) };
     const list = r.Items || [];
     const html = tab === 'songs' ? trackRows(list) : `<div class="grid">${list.map(tab === 'albums' ? albumCard : tab === 'artists' ? artistCard : listCard).join('')}</div>`;
     if (!start) box.innerHTML = list.length ? html : `<div class="empty"><h2>${term ? 'Nothing matches' : 'Nothing here yet'}</h2></div>`; else box.insertAdjacentHTML('beforeend', html);
-    const more = $('#mus-more'); if (more) { more.hidden = list.length < N || tab === 'playlists'; more.onclick = () => fill(tab, start + N, term); }
+    const more = $('#mus-more'); if (more) { more.hidden = !r.full || tab === 'playlists'; more.onclick = () => fill(tab, start + N, term); }
   } catch (e) { box.innerHTML = `<div class="empty"><h2>Couldn't load your music</h2><p>${esc(e.message)}</p></div>`; }
 }
 let qt; document.addEventListener('input', (e) => { if (e.target.id !== 'mus-q') return; clearTimeout(qt); qt = setTimeout(() => fill($('#mus-list')?.dataset.tab, 0), 300); });
 
 route('album', async (id) => {
+  id = splitId(id);
   if (!jf.ready()) return needServer('Jellyfin');
-  const [a, list] = await Promise.all([jf.item(id), tracksOf(id)]);
+  const [a, list] = await Promise.all([jf.item(id).then((x) => groups.tag(groups.active(), [x])[0]), tracksOf(id)]);
   const total = list.reduce((s, t) => s + secs(t), 0), discs = new Set(list.map((t) => t.ParentIndexNumber || 1)).size;
   const rows = discs > 1 ? [...new Set(list.map((t) => t.ParentIndexNumber || 1))].map((d) => `<h3 class="disc">Disc ${d}</h3>${trackRows(list.filter((t) => (t.ParentIndexNumber || 1) === d), { album: true })}`).join('') : trackRows(list, { album: true });
   return `<div class="mus-hero">${artOf(a, 600) ? `<img class="mus-cover" src="${esc(artOf(a, 600))}" alt="">` : `<div class="mus-cover ph">${icon('music')}</div>`}<div><span class="kicker">Album</span><h1>${esc(a.Name)}</h1>
-    <p>${(a.AlbumArtists || []).map((x) => `<a href="#/artist/${x.Id}">${esc(x.Name)}</a>`).join(', ') || esc(a.AlbumArtist || '')}${a.ProductionYear ? ` · ${a.ProductionYear}` : ''} · ${plural(list.length, 'song')} · ${fmtTime(total)}</p>
+    <p>${(a.AlbumArtists || []).map((x) => `<a href="#/artist/${x.Id}${gsuf(a)}">${esc(x.Name)}</a>`).join(', ') || esc(a.AlbumArtist || '')}${a.ProductionYear ? ` · ${a.ProductionYear}` : ''} · ${plural(list.length, 'song')} · ${fmtTime(total)}</p>
     <div class="acts"><button class="btn gold" data-play-list="${list.map((t) => t.Id).join(',')}">${icon('play')} Play</button><button class="btn" data-play-list="${list.map((t) => t.Id).join(',')}" data-shuf>${icon('shuffle')} Shuffle</button><button class="btn" data-add-pl="${list.map((t) => t.Id).join(',')}">${icon('plus')} Add to playlist</button></div></div></div>${rows}`;
 });
 route('artist', async (id) => {
+  id = splitId(id);
   if (!jf.ready()) return needServer('Jellyfin');
   const [a, al, top] = await Promise.all([jf.item(id), albums({ AlbumArtistIds: id, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending', Limit: '200' }).then((r) => r.Items || []),
     q({ ArtistIds: id, IncludeItemTypes: AUDIO, SortBy: 'PlayCount,SortName', SortOrder: 'Descending', Limit: '10' }).then((r) => r.Items || [])]);
@@ -114,6 +125,7 @@ route('artist', async (id) => {
     <section class="row"><div class="row-head"><h3>Albums</h3></div><div class="grid">${al.map(albumCard).join('')}</div></section>`;
 });
 route('playlist', async (id) => {
+  id = splitId(id);
   if (!jf.ready()) return needServer('Jellyfin');
   const [p, list] = await Promise.all([jf.item(id), playlistItems_(id)]);
   const ids = list.map((t) => t.Id).join(','), total = list.reduce((s, t) => s + secs(t), 0);
@@ -349,7 +361,7 @@ function load(t) {
   const get = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`The server answered ${r.status}.`); return r.arrayBuffer(); }).then((b) => ctx().decodeAudioData(b));
   // Linux and Mac: decoding a whole song up front blocks WebKit for seconds, so local songs stream through an audio element instead
   const stream = (url) => new Promise((ok, bad) => { const el = new Audio(); el.preload = 'auto'; el.src = url; el.onloadedmetadata = () => { ctx().createMediaElementSource(el).connect(player.gain); ok({ el, duration: el.duration }); }; el.onerror = () => bad(new Error(el.error?.message || 'Load failed')); });
-  const p = t._local && STREAM_LOCAL ? stream(`${LOCAL_BASE}/file/${t._local.id}`) : t._local ? get(`${LOCAL_BASE}/file/${t._local.id}?whole=1`) : get(jf.audioFile(t.Id)).catch(() => get(jf.audioTranscode(t.Id)));
+  const p = t._local && STREAM_LOCAL ? stream(`${LOCAL_BASE}/file/${t._local.id}`) : t._local ? get(`${LOCAL_BASE}/file/${t._local.id}?whole=1`) : get(inG(t, () => jf.audioFile(t.Id))).catch(() => get(inG(t, () => jf.audioTranscode(t.Id))));
   p.catch(() => player.bufs.delete(t.Id));
   player.bufs.set(t.Id, p);
   // Only the songs around the current one stay in memory
@@ -453,12 +465,12 @@ function setShuffle(onoff) {
 // A play counts at half the song or 4 minutes, and never under 30 seconds, like the Zenith tracker.
 const scrobble = {
   t: null, since: 0,
-  start(t) { this.t = t; this.since = Date.now(); if (!t._local) jf.music('/Sessions/Playing', { method: 'POST', body: { ItemId: t.Id, CanSeek: true, PlayMethod: 'DirectPlay' } }).catch(() => {}); if (account.signedIn) http(CAT + '/nowplaying', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { track: t.Name, artist: by(t), album: t.Album || '', src: 'zenith' } }).catch(() => {}); },
+  start(t) { this.t = t; this.since = Date.now(); if (!t._local) inG(t, () => jf.music('/Sessions/Playing', { method: 'POST', body: { ItemId: t.Id, CanSeek: true, PlayMethod: 'DirectPlay' } })).catch(() => {}); if (account.signedIn) http(CAT + '/nowplaying', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { track: t.Name, artist: by(t), album: t.Album || '', src: 'zenith' } }).catch(() => {}); },
   done(t, dur) {
     const heard = (Date.now() - this.since) / 1000; if (this.t?.Id !== t.Id) return;
-    if (!t._local) jf.music('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: t.Id, PositionTicks: Math.round(dur * 1e7) } }).catch(() => {});
+    if (!t._local) inG(t, () => jf.music('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: t.Id, PositionTicks: Math.round(dur * 1e7) } })).catch(() => {});
     if (heard >= 30 && (heard >= dur / 2 || heard >= 240)) {
-      if (!t._local) jf.music(`${U()}/PlayedItems/${t.Id}`, { method: 'POST' }).catch(() => {});
+      if (!t._local) inG(t, () => jf.music(`${U()}/PlayedItems/${t.Id}`, { method: 'POST' })).catch(() => {});
       if (account.signedIn) http(CAT + '/plays', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { plays: [{ ts: Math.floor(this.since / 1000), track: t.Name, artist: by(t), album: t.Album || '', ms: Math.round(Math.max(30, heard) * 1000), src: 'zenith' }] } }).catch(() => {});
     }
     this.t = null;
@@ -606,7 +618,7 @@ async function toggleLike(id) {
   const t = known.get(id) || (player.now?.Id === id ? player.now : null); if (!t) return;
   const on = !isLiked(t);
   if (t._local) { settings.music.liked = on ? [...settings.music.liked, id] : settings.music.liked.filter((x) => x !== id); save(); }
-  else { try { await jf.setFavorite(id, on); t.UserData = { ...(t.UserData || {}), IsFavorite: on }; } catch (x) { toast(x.message, 'err'); return; } }
+  else { try { await inG(t, () => jf.setFavorite(id, on)); t.UserData = { ...(t.UserData || {}), IsFavorite: on }; } catch (x) { toast(x.message, 'err'); return; } }
   $$(`[data-like="${CSS.escape(id)}"]`).forEach((b) => { b.classList.toggle('on', on); b.title = on ? 'Remove from Liked Songs' : 'Save to Liked Songs'; });
   toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs', 'ok'); paintSide();
 }
@@ -657,7 +669,7 @@ function paintNP() {
     np.innerHTML = `<div class="np-top"><b class="np-ctx">${esc(player.from || t.Album || 'Now playing')}</b><button class="icon-btn small" data-npv="queue" aria-label="Open queue" title="Queue">${icon('list')}</button></div><div class="np-scroll">${art ? `<img class="np-big" src="${esc(art)}" alt="">` : `<div class="np-big ph">${icon('music')}</div>`}
       <div class="np-row"><span><b>${esc(t.Name)}</b><small>${esc(by(t))}</small></span>${heart(t)}</div>
       <a class="np-card np-lyr" href="#/nowplaying" hidden><b>Lyrics</b><div></div></a>
-      ${t.Album ? `<a class="np-card np-alb" href="${t._local ? `#/lalbum/${encodeURIComponent(albumKey(t._local))}` : t.AlbumId ? `#/album/${t.AlbumId}` : '#/nowplaying'}"><small>From the album</small><b>${esc(t.Album)}</b>${t.ProductionYear ? `<small>${t.ProductionYear}</small>` : ''}</a>` : ''}
+      ${t.Album ? `<a class="np-card np-alb" href="${t._local ? `#/lalbum/${encodeURIComponent(albumKey(t._local))}` : t.AlbumId ? `#/album/${t.AlbumId}${gsuf(t)}` : '#/nowplaying'}"><small>From the album</small><b>${esc(t.Album)}</b>${t.ProductionYear ? `<small>${t.ProductionYear}</small>` : ''}</a>` : ''}
       <div class="np-card"><div class="np-card-h"><b>Credits</b></div>${(t.ArtistItems?.length ? t.ArtistItems : by(t).split(/,\s*/).filter(Boolean).map((n) => ({ Name: n }))).map((a, i) => `<div class="np-credit">${a.Id ? `<a href="#/artist/${a.Id}"><b>${esc(a.Name)}</b></a>` : `<b>${esc(a.Name)}</b>`}<small>${i ? 'Featured artist' : 'Main artist'}</small></div>`).join('')}</div>
       <div class="np-card np-up"></div></div>`;
     lyricsOf(t).then((l) => { if (np.dataset.for !== t.Id || !l) return; np.querySelector('.np-lyr').hidden = false; np.dataset.lyr = 1; sideLyr(); });
@@ -687,7 +699,7 @@ function paintNow() {
   v.querySelector('.np-art').innerHTML = art ? `<img src="${esc(art)}" alt="">` : icon('music');
   v.querySelector('.np-bg').style.backgroundImage = art ? `url("${art.replace(/"/g, '')}")` : '';
   v.querySelector('h1').textContent = t.Name;
-  v.querySelector('.np-by').innerHTML = `${t.ArtistItems?.[0] ? `<a href="#/artist/${t.ArtistItems[0].Id}">${esc(by(t))}</a>` : esc(by(t))}${t.Album ? ` · ${t.AlbumId ? `<a href="#/album/${t.AlbumId}">${esc(t.Album)}</a>` : esc(t.Album)}` : ''}`;
+  v.querySelector('.np-by').innerHTML = `${t.ArtistItems?.[0] ? `<a href="#/artist/${t.ArtistItems[0].Id}${gsuf(t)}">${esc(by(t))}</a>` : esc(by(t))}${t.Album ? ` · ${t.AlbumId ? `<a href="#/album/${t.AlbumId}${gsuf(t)}">${esc(t.Album)}</a>` : esc(t.Album)}` : ''}`;
   const up = upcoming(5);
   paintLyrics();
   v.querySelector('.np-next').innerHTML = up.length ? `<h3>Up next</h3>${up.map(({ t: u, man, pos }, i) => `<div class="trk" ${man != null ? `data-qman="${man}"` : `data-qpos="${pos}"`} tabindex="0"><span class="trk-n">${i + 1}</span><span class="trk-t"><b>${esc(u.Name)}</b><small>${esc(by(u))}</small></span><span class="trk-d">${fmtTime(secs(u))}</span><span></span></div>`).join('')}` : '';
@@ -763,8 +775,8 @@ function songMenu(x, y, t, row) {
   refreshPlaylists();
   const items = [['Play next', 'nextep', () => addNext([t], true)], ['Add to queue', 'list', () => queueAdd([t])], ['Add to playlist', 'plus', null, playlistItems([t.Id])], '-'];
   if (t._local) items.push(['Go to album', 'music', () => (location.hash = `#/lalbum/${encodeURIComponent(albumKey(t._local))}`)]);
-  else if (t.AlbumId) items.push(['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}`)]);
-  if (t.ArtistItems?.[0]) items.push(['Go to artist', 'mic', () => (location.hash = `#/artist/${t.ArtistItems[0].Id}`)]);
+  else if (t.AlbumId) items.push(['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}${gsuf(t)}`)]);
+  if (t.ArtistItems?.[0]) items.push(['Go to artist', 'mic', () => (location.hash = `#/artist/${t.ArtistItems[0].Id}${gsuf(t)}`)]);
   const btn = row?.querySelector('[data-trk-menu]');
   if (btn?.dataset.pl) items.push('-', ['Remove from this playlist', 'x', async () => {
     if (btn.dataset.pl.startsWith('z')) { const l = settings.music.lists.find((z) => z.id === btn.dataset.pl.slice(1)); if (l) { l.items.splice(+btn.dataset.entry, 1); save(); toast('Removed', 'ok'); location.hash = `#/zlist/${l.id}?${Date.now()}`; } return; }
@@ -776,8 +788,8 @@ async function albumMenu(x, y, href) {
   refreshPlaylists();
   let list = [];
   if (href.startsWith('#/lalbum/')) { await library(); const k = decodeURIComponent(href.slice(9)); list = keep((LIB?.entries || []).filter((e) => e.kind === 'audio' && albumKey(e) === k).map(asTrack)); }
-  else if (href.startsWith('#/album/')) list = keep(await tracksOf(href.slice(8)).catch(() => []));
-  else if (href.startsWith('#/playlist/')) list = keep(await playlistItems_(href.slice(11)).catch(() => []));
+  else if (href.startsWith('#/album/')) list = keep(await tracksOf(splitId(href.slice(8))).catch(() => []));
+  else if (href.startsWith('#/playlist/')) list = keep(await playlistItems_(splitId(href.slice(11))).catch(() => []));
   if (!list.length) return;
   popMenu(x, y, [['Play', 'play', () => setQueue(list, 0, false)], ['Shuffle', 'shuffle', () => setQueue(list, 0, true)], ['Play next', 'nextep', () => addNext(list, true)], ['Add to queue', 'list', () => queueAdd(list)], ['Add to playlist', 'plus', null, playlistItems(list.map((t) => t.Id))]]);
 }
@@ -795,7 +807,7 @@ document.addEventListener('contextmenu', (e) => {
     else if (pos != null) items.push(['Remove from queue', 'x', () => { if (+pos > player.pos) player.order.splice(+pos, 1); resched(); }], ['Play next', 'nextep', () => { if (+pos > player.pos) player.order.splice(+pos, 1); addNext([t], true); }]);
     else items.push(['Add to queue', 'list', () => queueAdd([t])]);
     items.push(['Add to playlist', 'plus', null, playlistItems([t.Id])]);
-    if (t.AlbumId && !t._local) items.push('-', ['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}`)]);
+    if (t.AlbumId && !t._local) items.push('-', ['Go to album', 'music', () => (location.hash = `#/album/${t.AlbumId}${gsuf(t)}`)]);
     popMenu(e.clientX, e.clientY, items); return;
   }
   const row = e.target.closest('.trk[data-tid]');
