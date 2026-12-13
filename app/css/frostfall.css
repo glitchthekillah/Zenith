@@ -200,3 +200,14 @@
 :root[data-style=frostfall] .episodes.big .ep h4{transition:color .8s ease}
 :root[data-style=frostfall] .episodes.big .ep:hover h4{color:#ffe7cc}
 @media (prefers-reduced-motion:reduce){:root[data-style=frostfall] .episodes.big .ep,:root[data-style=frostfall] .episodes.big .ep::before,:root[data-style=frostfall] .episodes.big .ep::after,:root[data-style=frostfall] .episodes.big .ep .art .num,:root[data-style=frostfall] .episodes.big .ep h4{transition:none}}
+/* Phones: the window frost, snow caps and greeting were sized for a wide screen */
+@media (max-width:700px){
+  :root[data-style=frostfall] .btn>.frost-cap,:root[data-style=frostfall] .chip>.frost-cap{display:none}
+  :root[data-style=frostfall] .hello{grid-template-columns:auto minmax(0,1fr);gap:14px;padding:18px 16px}
+  :root[data-style=frostfall] .hello-pic{width:58px;height:58px}
+  :root[data-style=frostfall] .hello-text h1{font-size:clamp(26px,8.2vw,36px);line-height:1.05;overflow-wrap:anywhere}
+  :root[data-style=frostfall] .hero::before{opacity:.3}
+  :root[data-style=frostfall] .hero::after{background:linear-gradient(0deg,rgba(6,10,17,.94) 0,rgba(6,10,17,.7) 45%,rgba(6,10,17,.15) 75%,transparent)!important}
+  :root[data-style=frostfall] .hero p{color:#b9c6d6}
+  :root[data-style=frostfall] .hero-split .hero-dots{top:auto;bottom:12px;left:50%;right:auto;transform:translateX(-50%)}
+}
