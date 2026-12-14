@@ -75,8 +75,9 @@ test('errors and delayed retries from an old stream leave a newer load alone', a
   const { context, requests, streams, timers } = player();
   await context.load();
   streams[0].error('networkError');
+  const old = [...timers]; // only the old stream's delayed retries (the new load's own 45 s fallback is not under test here)
   await context.load(120);
-  for (const timer of timers) timer();
+  for (const timer of old) timer();
   for (let i = 0; i < 3; i++) streams[0].error('mediaError');
   assert.equal(streams[0].starts, 0);
   assert.equal(requests.length, 2);
