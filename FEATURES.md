@@ -1,4 +1,4 @@
-﻿# Zenithfin features
+# Zenithfin features
 
 What the app does today. Keep this up to date with every change that adds, changes or removes a feature, so new work can start here instead of digging through the code.
 
@@ -55,6 +55,9 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Gapless playback, shuffle, repeat, queue (your additions first, Next from, Recently played), volume, media keys and lock screen controls.
 - Now playing full screen with timed lyrics (from Jellyfin, tags or .lrc files).
 - Playlists saved on Jellyfin; Zenith playlists that mix server songs and local files. Liked Songs.
+- Save button on every song and in the player bar: + saves to Liked Songs, then a check opens Add to playlist (search, new playlist, Saved in, tick to add or remove).
+- Your Library: every album and playlist from every server and this computer, a search bar, sorted by last listened, up to 5 pins (Liked Songs always pinned).
+- Servers that block direct file reads (no CORS) still play: songs stream through a plain audio element.
 - Right-click on songs and albums: play next, add to queue, add to playlist, go to album or artist.
 - Plays count on Jellyfin and in Catalogued listening history (with now playing). Music pauses when a video starts.
 

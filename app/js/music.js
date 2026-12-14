@@ -49,7 +49,8 @@ const keep = (list) => { list.forEach((t) => { if (t && !t._local && !t._g) t._g
 // Songs as a Spotify-style table: number (play on hover), cover, title and artist, album, liked, length, more
 settings.music.liked = settings.music.liked || []; // liked files on this computer (server songs use Jellyfin's favourites)
 const isLiked = (t) => (t._local ? settings.music.liked.includes(t.Id) : !!t.UserData?.IsFavorite);
-const heart = (t) => `<button class="icon-btn small trk-like${isLiked(t) ? ' on' : ''}" data-like="${esc(t.Id)}" aria-label="${isLiked(t) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}" title="${isLiked(t) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}">${icon('heart')}</button>`;
+// Every song's save button works like the one in the player bar: + saves to Liked Songs, the check opens the playlist picker
+const heart = (t) => saveBtn(t, 'icon-btn small trk-like');
 function trackRows(list, { album = false, playlist = '' } = {}) {
   keep(list);
   const ids = list.map((t) => t.Id).join(',');
@@ -356,17 +357,26 @@ const ctx = () => {
   return player.ctx;
 };
 // The original file first; if it can't be decoded (or fetched), a transcode
+const noCors = new Set();
+const directEls = new Set(); // plain audio elements for servers that block direct reads; only one may ever be heard
+const hushOthers = (keep) => { for (const e of directEls) if (e !== keep) { clearTimeout(e._timer); e.pause(); } }; // servers that refuse direct reads, so we stop trying them first
 function load(t) {
   if (player.bufs.has(t.Id)) return player.bufs.get(t.Id);
   const get = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`The server answered ${r.status}.`); return r.arrayBuffer(); }).then((b) => ctx().decodeAudioData(b));
+  // A friend's server may not let the app read its files directly (no CORS headers)
+  const blocked = (file) => stream(file, true);
+  const remote = (file, mp3) => { const o = new URL(file).origin; if (noCors.has(o)) return blocked(file);
+    return get(file).catch((e) => { if (!(e instanceof TypeError)) return get(mp3); noCors.add(o); return blocked(file); }); };
   // Linux and Mac: decoding a whole song up front blocks WebKit for seconds, so local songs stream through an audio element instead
-  const stream = (url) => new Promise((ok, bad) => { const el = new Audio(); el.preload = 'auto'; el.src = url; el.onloadedmetadata = () => { ctx().createMediaElementSource(el).connect(player.gain); ok({ el, duration: el.duration }); }; el.onerror = () => bad(new Error(el.error?.message || 'Load failed')); });
-  const p = t._local && STREAM_LOCAL ? stream(`${LOCAL_BASE}/file/${t._local.id}`) : t._local ? get(`${LOCAL_BASE}/file/${t._local.id}?whole=1`) : get(inG(t, () => jf.audioFile(t.Id))).catch(() => get(inG(t, () => jf.audioTranscode(t.Id))));
+  // direct: a server that won't share its files with the page still plays through a plain audio element, streaming
+  // from the first second. It can't go through the mixer, so its volume is set on the element itself.
+  const stream = (url, direct) => new Promise((ok, bad) => { const el = new Audio(); el.preload = 'auto'; el.src = url; el.onloadedmetadata = () => { if (direct) { el._direct = true; el.volume = settings.music.volume; directEls.add(el); } else ctx().createMediaElementSource(el).connect(player.gain); ok({ el, duration: el.duration }); }; el.onerror = () => bad(new Error(el.error?.message || 'Load failed')); });
+  const p = t._local && STREAM_LOCAL ? stream(`${LOCAL_BASE}/file/${t._local.id}`) : t._local ? get(`${LOCAL_BASE}/file/${t._local.id}?whole=1`) : remote(inG(t, () => jf.audioFile(t.Id)), inG(t, () => jf.audioTranscode(t.Id)));
   p.catch(() => player.bufs.delete(t.Id));
   player.bufs.set(t.Id, p);
   // Only the songs around the current one stay in memory
   const keepIds = new Set([player.now?.Id, t.Id, track(player.pos + 1)?.Id, track(player.pos - 1)?.Id]);
-  for (const k of player.bufs.keys()) if (!keepIds.has(k)) player.bufs.delete(k);
+  for (const k of player.bufs.keys()) if (!keepIds.has(k)) { player.bufs.get(k)?.then((b) => { if (b?.el?._direct) { b.el.pause(); directEls.delete(b.el); b.el.removeAttribute('src'); b.el.load(); } }).catch(() => {}); player.bufs.delete(k); }
   return p;
 }
 const MAN = -2; // "the next song you queued yourself"
@@ -377,8 +387,8 @@ const STREAM_LOCAL = !/Windows|Android/i.test(navigator.userAgent);
 function startSource(buf, when, off) {
   if (buf.el) {
     const el = buf.el; let timer = 0, cb = null;
-    const go = () => { el.currentTime = off; el.play().catch(() => {}); };
-    const wait = (when - ctx().currentTime) * 1000; if (wait > 20) timer = setTimeout(go, wait); else go();
+    const go = () => { if (el._direct) hushOthers(el); el.currentTime = off; el.play().catch(() => {}); };
+    const wait = (when - ctx().currentTime) * 1000; if (wait > 20) el._timer = timer = setTimeout(go, wait); else go();
     el.onended = () => cb?.();
     return { stop() { clearTimeout(timer); el.pause(); }, set onended(f) { cb = f; }, get onended() { return cb; } };
   } const src = ctx().createBufferSource(); src.buffer = buf; src.connect(player.gain); src.start(when, off); return src; }
@@ -430,7 +440,7 @@ const position = () => (player.cur ? Math.max(0, Math.min(player.cur.buf.duratio
 function toggle() {
   if (!player.now) return;
   if (!player.cur) return playAt(player.pos, 0, player.now);
-  if (player.playing) { ctx().suspend(); player.cur?.buf.el?.pause(); player.playing = false; } else { ctx().resume(); player.cur?.buf.el?.play().catch(() => {}); player.playing = true; }
+  if (player.playing) { ctx().suspend(); player.cur?.buf.el?.pause(); hushOthers(null); player.playing = false; } else { ctx().resume(); player.cur?.buf.el?.play().catch(() => {}); player.playing = true; }
   paint();
 }
 function seek(s) { if (player.cur) playAt(player.pos, Math.max(0, Math.min(s, player.cur.buf.duration - 0.2)), player.now); }
@@ -465,7 +475,7 @@ function setShuffle(onoff) {
 // A play counts at half the song or 4 minutes, and never under 30 seconds, like the Zenith tracker.
 const scrobble = {
   t: null, since: 0,
-  start(t) { this.t = t; this.since = Date.now(); if (!t._local) inG(t, () => jf.music('/Sessions/Playing', { method: 'POST', body: { ItemId: t.Id, CanSeek: true, PlayMethod: 'DirectPlay' } })).catch(() => {}); if (account.signedIn) http(CAT + '/nowplaying', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { track: t.Name, artist: by(t), album: t.Album || '', src: 'zenith' } }).catch(() => {}); },
+  start(t) { this.t = t; this.since = Date.now(); heard(t); if (!t._local) inG(t, () => jf.music('/Sessions/Playing', { method: 'POST', body: { ItemId: t.Id, CanSeek: true, PlayMethod: 'DirectPlay' } })).catch(() => {}); if (account.signedIn) http(CAT + '/nowplaying', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token }, body: { track: t.Name, artist: by(t), album: t.Album || '', src: 'zenith' } }).catch(() => {}); },
   done(t, dur) {
     const heard = (Date.now() - this.since) / 1000; if (this.t?.Id !== t.Id) return;
     if (!t._local) inG(t, () => jf.music('/Sessions/Playing/Stopped', { method: 'POST', body: { ItemId: t.Id, PositionTicks: Math.round(dur * 1e7) } })).catch(() => {});
@@ -499,7 +509,7 @@ function paint(meta = false) {
   b.hidden = !t; document.body.classList.toggle('has-music', !!t); if (!t) return;
   if (meta) {
     const art = artOf(t, 200); b.querySelector('.mb-now img').src = art || ''; b.querySelector('.mb-now img').hidden = !art;
-    b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t); b.querySelector('.mb-like').innerHTML = heart(t);
+    b.querySelector('.mb-now b').textContent = t.Name; b.querySelector('.mb-now small').textContent = by(t); b.querySelector('.mb-like').innerHTML = saveBtn(t);
     $$('.trk').forEach((r) => r.classList.toggle('on', r.dataset.tid === t.Id));
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.Name, artist: by(t), album: t.Album || '', artwork: art ? [{ src: artOf(t, 512), sizes: '512x512' }] : [] });
   }
@@ -619,7 +629,8 @@ async function toggleLike(id) {
   const on = !isLiked(t);
   if (t._local) { settings.music.liked = on ? [...settings.music.liked, id] : settings.music.liked.filter((x) => x !== id); save(); }
   else { try { await inG(t, () => jf.setFavorite(id, on)); t.UserData = { ...(t.UserData || {}), IsFavorite: on }; } catch (x) { toast(x.message, 'err'); return; } }
-  $$(`[data-like="${CSS.escape(id)}"]`).forEach((b) => { b.classList.toggle('on', on); b.title = on ? 'Remove from Liked Songs' : 'Save to Liked Songs'; });
+  $$(`[data-save="${CSS.escape(id)}"]`).forEach((b) => { b.classList.toggle('on', on); b.innerHTML = on ? SAVE_ON : SAVE_ADD; b.title = on ? 'Saved. Add to playlists' : 'Save to Liked Songs'; b.setAttribute('aria-label', b.title); });
+  if (player.now?.Id === id) { const m = $('#mus-bar .mb-like'); if (m) m.innerHTML = saveBtn(player.now); }
   toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs', 'ok'); paintSide();
 }
 async function likedList() {
@@ -637,7 +648,23 @@ route('liked', async () => {
 // ── Spotify-style layout on music pages: your library on the left, what's playing on the right ──
 const MUSIC_ROUTES = new Set(['music', 'album', 'artist', 'playlist', 'zlist', 'lalbum', 'liked']);
 const inMusic = () => { const n = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; return MUSIC_ROUTES.has(n) || (n === 'local' && /^#\/local\/music/.test(location.hash)); };
-let libFilter = settings.music.libFilter || 'all';
+let libFilter = settings.music.libFilter || 'all', libQ = '', sideRows = [];
+// When each album and playlist was last played here, so Your Library can sort by it
+settings.music.recent = settings.music.recent || {}; settings.music.pins = settings.music.pins || [];
+function heard(t) {
+  const r = settings.music.recent, now = Date.now();
+  const al = t._local ? `#/lalbum/${encodeURIComponent(albumKey(t._local))}` : t.AlbumId ? `#/album/${t.AlbumId}${gsuf(t)}` : '';
+  if (al) r[al] = now; if (player.fromHref && /^#\/(playlist|zlist|liked)/.test(player.fromHref)) r[player.fromHref] = now;
+  const keys = Object.keys(r); if (keys.length > 400) keys.sort((a, b) => r[a] - r[b]).slice(0, keys.length - 400).forEach((k) => delete r[k]);
+  save();
+}
+// Every album and playlist on every server, fetched in full and kept for a few minutes
+let sideCache = null, sideAt = 0;
+const sideLists = async () => {
+  if (sideCache && Date.now() - sideAt < 300000) return sideCache;
+  const [al, pl] = await Promise.all([everywhere(() => albums({ SortBy: 'SortName', Limit: '100000' })), everywhere(() => playlists())]);
+  sideAt = Date.now(); return (sideCache = { al, pl });
+};
 async function paintSide() {
   const wide = !document.body.classList.contains('phone') && !document.body.classList.contains('tv');
   document.body.classList.toggle('mus-mode', wide && inMusic());
@@ -645,20 +672,44 @@ async function paintSide() {
   if (!wide || !inMusic()) return;
   let side = $('#mus-lib');
   if (!side) { side = document.createElement('aside'); side.id = 'mus-lib'; document.body.append(side); }
-  const rows = [];
+  const rows = [], img = (u, ic) => (u ? `<img class="lib-art" loading="lazy" src="${esc(u)}" alt="">` : `<span class="lib-art">${icon(ic)}</span>`);
   const liked = settings.music.liked.length + (jf.ready() ? (await q({ IncludeItemTypes: AUDIO, Filters: 'IsFavorite', Limit: '0' }).catch(() => ({})))?.TotalRecordCount || 0 : 0);
-  rows.push({ f: 'playlists', href: '#/liked', art: `<span class="lib-art liked">${icon('heart')}</span>`, t: 'Liked Songs', s: `Playlist · ${plural(liked, 'song')}` });
+  rows.push({ f: 'playlists', href: '#/liked', art: `<span class="lib-art liked">${icon('heart')}</span>`, t: 'Liked Songs', s: `Playlist · ${plural(liked, 'song')}`, fixed: true });
   for (const l of settings.music.lists) rows.push({ f: 'playlists', href: `#/zlist/${l.id}`, art: `<span class="lib-art">${icon('list')}</span>`, t: l.name, s: `Playlist · ${plural(l.items.length, 'song')}` });
-  if (jf.ready()) for (const p of (playlistCache || (await playlists().catch(() => [])))) rows.push({ f: 'playlists', href: `#/playlist/${p.Id}`, art: artOf(p, 96) ? `<img class="lib-art" src="${esc(artOf(p, 96))}" alt="">` : `<span class="lib-art">${icon('list')}</span>`, t: p.Name, s: 'Playlist · Jellyfin' });
+  const jl = jf.ready() ? await sideLists().catch(() => ({ al: [], pl: [] })) : { al: [], pl: [] };
+  for (const p of jl.pl) rows.push({ f: 'playlists', href: `#/playlist/${p.Id}${gsuf(p)}`, art: img(artOf(p, 96), 'list'), t: p.Name, s: 'Playlist · Jellyfin', at: Date.parse(p.UserData?.LastPlayedDate || '') || 0 });
   if (desktop?.libraryGet) { await library(); const n = (LIB?.entries || []).filter((e) => e.kind === 'audio').length; if (n) rows.push({ f: 'local', href: '#/local/music', art: `<span class="lib-art local">${icon('stack')}</span>`, t: 'Local Files', s: `On this computer · ${plural(n, 'song')}` });
-    for (const a of localAlbums().slice(0, 40)) rows.push({ f: 'albums', href: `#/lalbum/${encodeURIComponent(a.key)}`, art: artLocal(a.first) ? `<img class="lib-art" src="${esc(artLocal(a.first))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`, t: a.name, s: `Album · ${a.artist || ''}` }); }
-  if (jf.ready()) { const al = (await albums({ SortBy: 'DatePlayed,DateCreated', SortOrder: 'Descending', Limit: '30' }).catch(() => ({ Items: [] }))).Items || []; for (const a of al) rows.push({ f: 'albums', href: `#/album/${a.Id}`, art: artOf(a, 96) ? `<img class="lib-art" src="${esc(artOf(a, 96))}" alt="">` : `<span class="lib-art">${icon('music')}</span>`, t: a.Name, s: `Album · ${a.AlbumArtist || ''}` }); }
-  const here = location.hash.split('?')[0];
-  side.innerHTML = `<div class="lib-head"><b>Your Library</b><button class="btn small" data-mus-newpl>${icon('plus')} Create</button></div>
+    for (const a of localAlbums()) rows.push({ f: 'albums', href: `#/lalbum/${encodeURIComponent(a.key)}`, art: img(artLocal(a.first), 'music'), t: a.name, s: `Album · ${a.artist || 'On this computer'}` }); }
+  for (const a of jl.al) rows.push({ f: 'albums', href: `#/album/${a.Id}${gsuf(a)}`, art: img(artOf(a, 96), 'music'), t: a.Name, s: `Album · ${a.AlbumArtist || ''}`, at: Date.parse(a.UserData?.LastPlayedDate || '') || 0 });
+  sideRows = rows;
+  if (!side.querySelector('.lib-list')) side.innerHTML = `<div class="lib-head"><b>Your Library</b><button class="btn small" data-mus-newpl>${icon('plus')} Create</button></div>
     <div class="lib-chips">${[['all', 'All'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['local', 'Local']].map(([k, l]) => `<button class="chip${k === libFilter ? ' on' : ''}" data-libf="${k}">${l}</button>`).join('')}</div>
-    <div class="lib-list">${rows.filter((r) => libFilter === 'all' || r.f === libFilter || (libFilter === 'local' && r.href.startsWith('#/lalbum'))).map((r) => `<a class="lib-row${r.href === here ? ' on' : ''}" href="${r.href}">${r.art}<span><b>${esc(r.t)}</b><small>${esc(r.s)}</small></span></a>`).join('')}</div>`;
+    <label class="lib-find">${icon('search')}<input id="lib-q" placeholder="Search your library" autocomplete="off"></label>
+    <div class="lib-list"></div>`;
+  side.querySelectorAll('[data-libf]').forEach((b) => b.classList.toggle('on', b.dataset.libf === libFilter));
+  paintLib();
   paintNP();
 }
+// Liked Songs first (always pinned), then up to 5 pins, then everything else by when it was last played
+function paintLib() {
+  const box = $('#mus-lib .lib-list'); if (!box) return;
+  const pins = settings.music.pins, rec = settings.music.recent, here = location.hash.split('?')[0], term = libQ.toLowerCase();
+  const when = (r) => Math.max(rec[r.href] || 0, r.at || 0);
+  const show = sideRows.filter((r) => (libFilter === 'all' || r.f === libFilter || (libFilter === 'local' && r.href.startsWith('#/lalbum'))) && (!term || `${r.t} ${r.s}`.toLowerCase().includes(term)));
+  const top = show.filter((r) => r.fixed), pinned = pins.map((h) => show.find((r) => r.href === h)).filter(Boolean);
+  const rest = show.filter((r) => !r.fixed && !pins.includes(r.href)).sort((a, b) => when(b) - when(a) || a.t.localeCompare(b.t));
+  const row = (r) => `<a class="lib-row${r.href === here ? ' on' : ''}" href="${r.href}">${r.art}<span><b>${esc(r.t)}</b><small>${esc(r.s)}</small></span>${r.fixed ? `<i class="lib-pin on fixed" title="Always pinned">${icon('pin')}</i>` : `<button class="lib-pin${pins.includes(r.href) ? ' on' : ''}" data-pin="${esc(r.href)}" title="${pins.includes(r.href) ? 'Unpin' : 'Pin to the top'}" aria-label="${pins.includes(r.href) ? 'Unpin' : 'Pin to the top'}">${icon('pin')}</button>`}</a>`;
+  box.innerHTML = [...top, ...pinned, ...rest].map(row).join('') || `<div class="lib-none">${term ? 'Nothing matches' : 'Nothing here yet'}</div>`;
+  for (const r of box.querySelectorAll('.lib-row')) r.classList.toggle('playing', !!player.fromHref && r.getAttribute('href') === player.fromHref);
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'lib-q') { libQ = e.target.value.trim(); paintLib(); } });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#mus-lib [data-pin]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const pins = settings.music.pins, h = b.dataset.pin, i = pins.indexOf(h);
+  if (i >= 0) pins.splice(i, 1); else if (pins.length >= 5) return toast('You can pin 5. Unpin one first.', 'bad'); else pins.push(h);
+  save(); paintLib();
+}, true);
 function paintNP() {
   let np = $('#mus-np'); const t = player.now;
   if (!document.body.classList.contains('mus-np-on') || !t) { np?.remove(); return; }
@@ -726,6 +777,56 @@ async function pickPlaylist(ids) {
     try { await jf.music(`/Playlists/${b.dataset.pick}/Items?Ids=${ids}&UserId=${jf.userId()}`, { method: 'POST' }); toast('Added to the playlist', 'ok'); } catch (x) { toast(x.message, 'err'); }
   });
 }
+// The + beside the song playing: the first click saves it to Liked Songs, after that it opens the playlist picker
+const SAVE_ADD = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const SAVE_ON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#14110c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const saveBtn = (t, cls = 'mb-save') => { const on = isLiked(t); return `<button class="${cls} mb-save${on ? ' on' : ''}" data-save="${esc(t.Id)}" aria-label="${on ? 'Saved. Add to playlists' : 'Save to Liked Songs'}" title="${on ? 'Saved. Add to playlists' : 'Save to Liked Songs'}">${on ? SAVE_ON : SAVE_ADD}</button>`; };
+async function savePanel(id) {
+  const t = known.get(id) || (player.now?.Id === id ? player.now : null); if (!t) return;
+  if (!known.get(id)) keep([t]);
+  const loc = !!t._local, lid = t._local?.id;
+  const rows = [{ key: 'liked', name: 'Liked Songs', sub: 'Playlist', art: `<span class="lib-art liked">${icon('heart')}</span>`, was: isLiked(t) }];
+  for (const l of settings.music.lists) rows.push({ key: 'z' + l.id, name: l.name, sub: `Zenith playlist · ${plural(l.items.length, 'song')}`, art: `<span class="lib-art">${icon('list')}</span>`, was: l.items.some((x) => (loc ? x.local === lid : x.jf === id)), l });
+  if (!loc && jf.ready()) {
+    const lists = await inG(t, () => playlists()).catch(() => []);
+    const got = await Promise.all(lists.map(async (p) => { const items = await inG(t, () => playlistItems_(p.Id)).catch(() => []); return { p, n: items.length, entry: items.find((x) => x.Id === id)?.PlaylistItemId || null }; }));
+    for (const g of got) rows.push({ key: 'j' + g.p.Id, name: g.p.Name, sub: plural(g.n, 'song'), art: artOf(g.p, 96) ? `<img class="lib-art" src="${esc(artOf(g.p, 96))}" alt="">` : `<span class="lib-art">${icon('list')}</span>`, was: !!g.entry, p: g.p, entry: g.entry });
+  }
+  rows.forEach((r) => (r.now = r.was));
+  const d = modal(`<div class="save-pick"><h2>Add to playlist</h2><label class="sp-find">${icon('search')}<input placeholder="Find a playlist" autocomplete="off"></label>
+    <button class="sp-row sp-new" data-sp-new><span class="lib-art">${icon('plus')}</span><span><b>New playlist</b></span></button><div class="sp-list"></div>
+    <div class="sp-foot"><button class="btn" data-close>Cancel</button><button class="btn gold" data-sp-done>Done</button></div></div>`);
+  const draw = () => {
+    const term = d.querySelector('.sp-find input').value.trim().toLowerCase();
+    const show = rows.filter((r) => !term || r.name.toLowerCase().includes(term));
+    const row = (r) => `<button class="sp-row" data-sp="${esc(r.key)}">${r.art}<span><b>${esc(r.name)}</b><small>${r.key === 'liked' ? `${icon('pin')} ` : ''}${esc(r.sub)}</small></span><i class="sp-tick${r.now ? ' on' : ''}">${r.now ? SAVE_ON : ''}</i></button>`;
+    const saved = show.filter((r) => r.was), other = show.filter((r) => !r.was);
+    d.querySelector('.sp-list').innerHTML = (saved.length ? `<h4>Saved in</h4>${saved.map(row).join('')}` : '') + (other.length ? `<h4>${saved.length ? 'Other playlists' : 'Your playlists'}</h4>${other.map(row).join('')}` : '') || '<p class="hint">No playlist by that name.</p>';
+  };
+  draw(); d.querySelector('.sp-find input').addEventListener('input', draw); setTimeout(() => d.querySelector('.sp-find input')?.focus(), 30);
+  d.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-sp-new]')) { d.close(); return newPlaylist(id); }
+    const b = e.target.closest('[data-sp]'); if (b) { const r = rows.find((x) => x.key === b.dataset.sp); r.now = !r.now; draw(); return; }
+    if (!e.target.closest('[data-sp-done]')) return;
+    d.close();
+    let n = 0;
+    for (const r of rows.filter((x) => x.now !== x.was)) {
+      try {
+        if (r.key === 'liked') await toggleLike(id);
+        else if (r.l) { r.l.items = r.now ? [...r.l.items, ref(id)] : r.l.items.filter((x) => !(loc ? x.local === lid : x.jf === id)); save(); }
+        else if (r.now) await inG(t, () => jf.music(`/Playlists/${r.p.Id}/Items?Ids=${id}&UserId=${jf.userId()}`, { method: 'POST' }));
+        else if (r.entry) await inG(t, () => jf.music(`/Playlists/${r.p.Id}/Items?EntryIds=${r.entry}`, { method: 'DELETE' }));
+        n++;
+      } catch (x) { toast(`Couldn't change ${r.name}: ${x.message}`, 'err'); }
+    }
+    if (n) { sideCache = null; paintSide(); if (!rows.every((r) => r.key === 'liked' || r.now === r.was)) toast('Playlists updated', 'ok'); }
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-save]'); if (!b) return;
+  e.preventDefault(); const id = b.dataset.save, t = known.get(id) || player.now;
+  if (t && !isLiked(t)) toggleLike(id); else savePanel(id);
+});
 function newPlaylist(ids = '') {
   const mixed = !jf.ready() || ids.split(',').some((x) => x.startsWith('local:'));
   const d = modal(`<h2>New playlist</h2><form style="display:grid;gap:12px"><label class="lab">Name<div class="field">${icon('list')}<input name="n" required maxlength="80" autocomplete="off"></div></label>
@@ -863,6 +964,7 @@ export const musicPlayer = { toggle, get playing() { return player.playing; } };
 function setVol(v, saveIt = true) {
   if (v > 0) settings.music.lastVol = v;
   settings.music.volume = v; if (player.gain) player.gain.gain.value = v;
+  for (const s of [player.cur, player.next]) if (s?.buf?.el?._direct) s.buf.el.volume = v;
   for (const r of document.querySelectorAll('.mb-vol')) { r.value = Math.round(v * 100); r.style.setProperty('--v', Math.round(v * 100) + '%'); }
   for (const b of document.querySelectorAll('[data-mb-mute]')) { b.innerHTML = icon(v ? 'volume' : 'mute'); b.setAttribute('aria-label', v ? 'Mute' : 'Unmute'); }
   if (saveIt) save();

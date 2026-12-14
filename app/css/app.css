@@ -1899,3 +1899,45 @@ body.lowfx .hero-slide:not([hidden]) img{animation:heroin .8s ease both}
 
 .srv-acts{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:none}
 .srv-acts [hidden]{display:none!important}
+/* Your Library: search, pins */
+#mus-lib .lib-find{display:flex;align-items:center;gap:8px;margin:0 16px 10px;padding:0 12px;height:36px;border-radius:99px;background:var(--glass2);color:var(--mute)}
+#mus-lib .lib-find .i{width:15px;height:15px;flex:none}
+#mus-lib .lib-find input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:500 13px inherit;outline:none}
+#mus-lib .lib-find:focus-within{box-shadow:0 0 0 1px var(--amber)}
+#mus-lib .lib-row{position:relative}
+#mus-lib .lib-row>span:not(.lib-art){flex:1}#mus-lib .lib-row>.lib-art{flex:none}
+#mus-lib .lib-pin{flex:none;display:grid;place-items:center;width:28px;height:28px;margin-left:auto;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer;opacity:0;transition:opacity .15s ease,color .15s ease}
+#mus-lib .lib-pin .i{width:15px;height:15px}
+#mus-lib .lib-row:hover .lib-pin,#mus-lib .lib-pin:focus-visible{opacity:.8}
+#mus-lib .lib-pin.on{opacity:1;color:var(--amber)}
+#mus-lib .lib-pin.fixed{cursor:default}
+#mus-lib .lib-pin:not(.fixed):hover{color:var(--text);background:var(--glass2)}
+#mus-lib .lib-row.playing .lib-pin{display:none}
+#mus-lib .lib-none{padding:18px 12px;color:var(--mute);font-size:13px}
+/* Save button beside the song playing, and the Add to playlist picker */
+#mus-bar .mb-save{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer;transition:color .15s ease,transform .16s ease}
+#mus-bar .mb-save .i{width:22px;height:22px}
+#mus-bar .mb-save:hover{color:var(--text)}
+#mus-bar .mb-save:active{transform:scale(.94)}
+#mus-bar .mb-save.on{color:var(--amber)}
+.save-pick{display:grid;gap:10px;min-width:min(380px,82vw)}
+.save-pick h2{margin:0 0 4px}
+.save-pick .sp-find{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:var(--glass2);color:var(--mute)}
+.save-pick .sp-find .i{width:16px;height:16px;flex:none}
+.save-pick .sp-find input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:500 14px inherit;outline:none}
+.save-pick .sp-list{max-height:min(52vh,460px);overflow:auto;display:grid;gap:2px;scrollbar-width:thin;border-top:1px solid var(--line,rgba(255,255,255,.1));padding-top:6px}
+.save-pick h4{margin:10px 6px 4px;color:var(--mute);font:600 13px inherit}
+.save-pick .sp-row{display:flex;align-items:center;gap:12px;width:100%;padding:7px 8px;border:0;border-radius:8px;background:none;color:var(--text);text-align:left;cursor:pointer}
+.save-pick .sp-row:hover{background:var(--glass2)}
+.save-pick .sp-row .lib-art{flex:none}
+.save-pick .sp-row>span:not(.lib-art){flex:1;min-width:0}
+.save-pick .sp-row b,.save-pick .sp-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.save-pick .sp-row small{color:var(--mute);font-size:12px}
+.save-pick .sp-row small .i{width:12px;height:12px;vertical-align:-2px;color:var(--amber)}
+.save-pick .sp-tick{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mute);color:var(--amber)}
+.save-pick .sp-tick.on{border:0}
+.save-pick .sp-tick .i{width:22px;height:22px}
+.save-pick .sp-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+/* Song rows use the same save button as the player bar */
+.trk-like.mb-save{color:var(--mute)}.trk-like.mb-save:hover{color:var(--text)}.trk-like.mb-save.on{color:var(--amber)}
+.trk-like.mb-save .i{width:20px;height:20px}

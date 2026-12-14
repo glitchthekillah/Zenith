@@ -56,7 +56,8 @@ function fire(data, g) {
 }
 
 document.addEventListener('contextmenu', (e) => {
-  if (native(e.target)) return;
+  // A page that already opened its own menu (a song, an album) gets that menu alone
+  if (e.defaultPrevented || native(e.target)) return;
   e.preventDefault(); close();
   const list = items(e.target).filter((x, i, a) => x || (i && a[i - 1] && i < a.length - 1));
   menu = document.createElement('div'); menu.className = 'ctx'; menu.setAttribute('role', 'menu');
