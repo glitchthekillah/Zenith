@@ -297,7 +297,11 @@ async function load(at = 0) {
         fail(new Error(d.type === 'mediaError' ? `This device couldn't decode the stream (${d.details}).` : d.type === 'networkError' ? `The server stopped sending the stream (${d.details}${d.response?.code ? ` ${d.response.code}` : ''}).` : `The stream stopped (${d.details}).`));
       });
       // Nothing playing after a while: stop the endless spinner and explain
-      setTimeout(() => { if (isCurrent() && session.playingEpoch !== epoch && v.readyState < 2 && !v.error) fail(new Error('The server took too long to start this stream. It may still be preparing the file; try again in a moment.')); }, 45000);
+      setTimeout(() => {
+        if (!isCurrent() || session.playingEpoch === epoch || v.readyState >= 2 || v.error) return;
+        // No picture and no error usually means the decoder silently can't handle the video: convert it once before giving up
+        if (!session.hasPlayed && !session.forceTranscode && !S.item._local) { session.forceTranscode = true; toast('Converting this video so it can play here...'); return void load(pos()); }
+        fail(new Error('The server took too long to start this stream. It may still be preparing the file; try again in a moment.')); }, 45000);
       // Most servers send the whole episode in the playlist (it starts at 0, not at the resume point):
       // then jump to the resume point ourselves, or it starts from the beginning while the bar says otherwise
       hls.once(window.Hls.Events.LEVEL_LOADED, (e, d) => {

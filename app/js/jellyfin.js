@@ -168,6 +168,8 @@ function streamProfile(full = false) {
   const audio = [['aac','audio/mp4; codecs="mp4a.40.2"'],['ac3','audio/mp4; codecs="ac-3"'],['eac3','audio/mp4; codecs="ec-3"'],['mp3','audio/mp4; codecs="mp3"'],['opus','audio/mp4; codecs="opus"'],['flac','audio/mp4; codecs="flac"']].filter(([,m])=>ok(m)).map(([c])=>c);
   // Linux's engine says yes to AC3/EAC3/Opus/FLAC in streams but often can't actually play them: AAC only there
   const safeAudio = linuxStream() ? audio.filter((c) => c === 'aac' || c === 'mp3') : audio;
+  // Same for HEVC and AV1: it says yes, then never shows a frame (and never reports an error). H.264 only there.
+  if (linuxStream()) video.splice(0, video.length, ...video.filter((c) => c === 'h264'));
   return {
     MaxStreamingBitrate: 2_000_000_000, MaxStaticBitrate: 2_000_000_000, DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [],
     TranscodingProfiles: [{Container:full ? 'ts' : 'mp4',Type:'Video',Protocol:'hls',VideoCodec:(full ? ['h264'] : video).join(','),AudioCodec:full ? 'aac' : safeAudio.join(',')||'aac',Context:'Streaming',MinSegments:1,BreakOnNonKeyFrames:true,MaxAudioChannels:'6'}],
@@ -184,6 +186,8 @@ async function streamPlayback(id, { audioIndex, start = 0, sourceId, full = fals
   const src = info.MediaSources?.[0];
   if (!src) throw new Error('This item has no playable file.');
   const reasons = (src.TranscodeReasons || []).filter((r) => VIDEO_REASONS.test(r) && !/Audio/i.test(r));
+  // Linux can't play this video as is: have the server convert it rather than stop here
+  if (reasons.length && !full && linuxStream()) return streamPlayback(id, { audioIndex, start, sourceId, full: true, maxBitrate });
   if (!src.TranscodingUrl || (reasons.length && !full)) {
     const v = (src.MediaStreams || []).find((s) => s.Type === 'Video');
     throw new Error(full ? `The server wouldn't convert this file (${v?.Codec || 'unknown'}). Its owner may have conversion turned off for your account.` : `This file's video (${v?.Codec || 'unknown'}) can't play here without the server re-encoding it.`);
