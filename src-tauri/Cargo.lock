@@ -6258,7 +6258,7 @@ dependencies = [
 
 [[package]]
 name = "zenith"
-version = "0.3.34"
+version = "0.3.35"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
