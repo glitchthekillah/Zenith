@@ -58,6 +58,7 @@ Platforms: Windows, Mac, Linux (AppImage, .deb), Android phones and tablets, And
 - Save button on every song and in the player bar: + saves to Liked Songs, then a check opens Add to playlist (search, new playlist, Saved in, tick to add or remove).
 - Your Library: every album and playlist from every server and this computer, a search bar, sorted by last listened, up to 5 pins (Liked Songs always pinned).
 - Servers that block direct file reads (no CORS) still play: songs stream through a plain audio element.
+- Album pages show where the album lives: the server's name, or this computer.
 - Right-click on songs and albums: play next, add to queue, add to playlist, go to album or artist.
 - Plays count on Jellyfin and in Catalogued listening history (with now playing). Music pauses when a video starts.
 

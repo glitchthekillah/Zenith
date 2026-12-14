@@ -111,7 +111,7 @@ route('album', async (id) => {
   const [a, list] = await Promise.all([jf.item(id).then((x) => groups.tag(groups.active(), [x])[0]), tracksOf(id)]);
   const total = list.reduce((s, t) => s + secs(t), 0), discs = new Set(list.map((t) => t.ParentIndexNumber || 1)).size;
   const rows = discs > 1 ? [...new Set(list.map((t) => t.ParentIndexNumber || 1))].map((d) => `<h3 class="disc">Disc ${d}</h3>${trackRows(list.filter((t) => (t.ParentIndexNumber || 1) === d), { album: true })}`).join('') : trackRows(list, { album: true });
-  return `<div class="mus-hero">${artOf(a, 600) ? `<img class="mus-cover" src="${esc(artOf(a, 600))}" alt="">` : `<div class="mus-cover ph">${icon('music')}</div>`}<div><span class="kicker">Album</span><h1>${esc(a.Name)}</h1>
+  return `<div class="mus-hero">${artOf(a, 600) ? `<img class="mus-cover" src="${esc(artOf(a, 600))}" alt="">` : `<div class="mus-cover ph">${icon('music')}</div>`}<div><span class="kicker">Album · on ${esc(groups.nameOf(groups.active()))}</span><h1>${esc(a.Name)}</h1>
     <p>${(a.AlbumArtists || []).map((x) => `<a href="#/artist/${x.Id}${gsuf(a)}">${esc(x.Name)}</a>`).join(', ') || esc(a.AlbumArtist || '')}${a.ProductionYear ? ` · ${a.ProductionYear}` : ''} · ${plural(list.length, 'song')} · ${fmtTime(total)}</p>
     <div class="acts"><button class="btn gold" data-play-list="${list.map((t) => t.Id).join(',')}">${icon('play')} Play</button><button class="btn" data-play-list="${list.map((t) => t.Id).join(',')}" data-shuf>${icon('shuffle')} Shuffle</button><button class="btn" data-add-pl="${list.map((t) => t.Id).join(',')}">${icon('plus')} Add to playlist</button></div></div></div>${rows}`;
 });
