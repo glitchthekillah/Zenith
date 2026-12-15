@@ -83,7 +83,7 @@
 .sc-frostfall b{position:absolute;left:12px;bottom:14px;width:62px;height:18px;border-radius:999px;background:#e0364a}
 
 /* Boxes that clip their content keep clipping, but with room above them for the snow */
-:root[data-style=frostfall] .top,:root[data-style=frostfall] .hello,:root[data-style=frostfall] .hero,:root[data-style=frostfall] .card .art,:root[data-style=frostfall] .set-card,:root[data-style=frostfall] .panel{overflow:clip!important;overflow-clip-margin:border-box 48px}
+:root[data-style=frostfall] .hello,:root[data-style=frostfall] .hero,:root[data-style=frostfall] .card .art,:root[data-style=frostfall] .set-card,:root[data-style=frostfall] .panel{overflow:clip!important;overflow-clip-margin:border-box 48px}
 
 
 /* Library tiles: wooden windows onto each library, frosted at the edges; on hover the glass clears and lamplight warms it */
