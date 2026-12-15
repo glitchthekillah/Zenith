@@ -93,7 +93,7 @@ export async function openReader(chapterId, seriesId) {
   const info = await kv.chapterInfo(chapterId);
   const book = kv.isBook(info.fileFormat ?? info.format);
   const prog = await kv.getProgress(chapterId);
-  R = { chapterId, seriesId: seriesId || info.seriesId, volumeId: info.volumeId, libraryId: info.libraryId, pages: info.pages, page: Math.min(prog?.pageNum || 0, Math.max(0, info.pages - 1)), book, title: info.seriesName || info.title || '', sub: info.subtitle || info.chapterTitle || '' };
+  R = { chapterId, seriesId: info.seriesId || seriesId, /* the chapter's own series: merged series hold volumes from several */ volumeId: info.volumeId, libraryId: info.libraryId, pages: info.pages, page: Math.min(prog?.pageNum || 0, Math.max(0, info.pages - 1)), book, title: info.seriesName || info.title || '', sub: info.subtitle || info.chapterTitle || '' };
   if (R.page >= info.pages - 1 && info.pages > 1) R.page = 0;
   const o = settings.reader;
   el().hidden = false;

@@ -86,25 +86,66 @@ async function call(path, opts) {
   }
 }
 
+// Kavita keeps each file format in its own series, so a series with PDF volumes and EPUB volumes shows up twice
+// (Overlord 1-13 as PDF, 15-16 as EPUB). Same name in the same library = one series here.
+const key = (s) => `${s.libraryId}|${String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+const twins = new Map(); // series id -> ids of every series merged with it
+function merge(list) {
+  if (!Array.isArray(list)) return list;
+  const groups = new Map();
+  for (const s of list) { const k = key(s); groups.has(k) ? groups.get(k).push(s) : groups.set(k, [s]); }
+  return [...groups.values()].map((g) => {
+    // The fuller series leads (its title, cover and details are shown)
+    g.sort((a, b) => (b.pages || 0) - (a.pages || 0));
+    if (g.length > 1) { const ids = g.map((s) => s.id); ids.forEach((id) => twins.set(id, ids)); }
+    return g[0];
+  });
+}
+const mergeOut = (r) => (Array.isArray(r) ? merge(r) : r && Array.isArray(r.result) ? { ...r, result: merge(r.result) } : r);
 export const libraries = () => call('/api/Library/libraries');
-export const onDeck = () => call('/api/Series/on-deck?PageNumber=1&PageSize=24&libraryId=0', { method: 'POST', body: {} }).catch(() => []);
-export const recent = () => call('/api/Series/recently-added-v2?PageNumber=1&PageSize=24', { method: 'POST', body: {} }).catch(() => []);
+export const onDeck = () => call('/api/Series/on-deck?PageNumber=1&PageSize=24&libraryId=0', { method: 'POST', body: {} }).then(mergeOut).catch(() => []);
+export const recent = () => call('/api/Series/recently-added-v2?PageNumber=1&PageSize=24', { method: 'POST', body: {} }).then(mergeOut).catch(() => []);
 export async function seriesIn(libraryId, page = 1, size = 60) {
   // Newer Kavita (0.8+): filter v2. Older: the plain list.
   const filter = { id: 0, name: '', statements: [{ comparison: 0, field: 19, value: String(libraryId) }], combination: 1, sortOptions: { sortField: 1, isAscending: true }, limitTo: 0 };
-  try { return await call(`/api/Series/all-v2?PageNumber=${page}&PageSize=${size}`, { method: 'POST', body: filter }); }
-  catch { return call(`/api/Series/all?libraryId=${libraryId}&PageNumber=${page}&PageSize=${size}`, { method: 'POST', body: {} }); }
+  try { return mergeOut(await call(`/api/Series/all-v2?PageNumber=${page}&PageSize=${size}`, { method: 'POST', body: filter })); }
+  catch { return mergeOut(await call(`/api/Series/all?libraryId=${libraryId}&PageNumber=${page}&PageSize=${size}`, { method: 'POST', body: {} })); }
 }
+// The series merged with this one (found from the lists above, or by name when opened straight from search)
+async function twinsOf(id) {
+  if (twins.has(id)) return twins.get(id);
+  const s = await series(id).catch(() => null);
+  if (!s) return [id];
+  const found = await search(s.name).catch(() => null);
+  const ids = [id, ...((found && found.series) || []).filter((x) => x.libraryId === s.libraryId && key(x) === key(s) && (x.seriesId || x.id) !== id).map((x) => x.seriesId || x.id)];
+  ids.forEach((x) => twins.set(x, ids));
+  return ids;
+}
+// Volume order: numbered volumes first, ascending; specials (Kavita's 100000 / -100000 buckets) after them
+const volNo = (v) => { const n = Number(v.minNumber ?? v.number ?? 0); return Math.abs(n) >= 100000 ? Infinity : n; };
 export const search = (q) => call(`/api/Search/search?queryString=${encodeURIComponent(q)}&includeChapterAndFiles=false`);
 export const series = (id) => call(`/api/Series/${id}`);
-export const metadata = (id) => call(`/api/Series/metadata?seriesId=${id}`).catch(() => null);
-export const volumes = (id) => call(`/api/Series/volumes?seriesId=${id}`);
+// Merged series: some files carry junk authors (a scanner's email address), so take real names from any of them
+export async function metadata(id) {
+  const ids = await twinsOf(id);
+  const all = await Promise.all(ids.map((x) => call(`/api/Series/metadata?seriesId=${x}`).catch(() => null)));
+  const lead = all[0];
+  if (!lead || ids.length < 2) return lead;
+  const real = (m) => (m?.writers || []).filter((w) => w?.name && !w.name.includes('@'));
+  const writers = all.map(real).find((w) => w.length);
+  return writers ? { ...lead, writers } : lead;
+}
+export async function volumes(id) {
+  const ids = await twinsOf(id);
+  const all = (await Promise.all(ids.map((x) => call(`/api/Series/volumes?seriesId=${x}`).catch(() => [])))).flat();
+  return ids.length > 1 ? all.sort((a, b) => volNo(a) - volNo(b)) : all;
+}
 export const continuePoint = (id) => call(`/api/Reader/continue-point?seriesId=${id}`).catch(() => null);
 export const chapterInfo = (chapterId) => call(`/api/Reader/chapter-info?chapterId=${chapterId}&includeDimensions=false`);
 export const getProgress = (chapterId) => call(`/api/Reader/get-progress?chapterId=${chapterId}`).catch(() => null);
 export const saveProgress = (p) => call('/api/Reader/progress', { method: 'POST', body: p }).catch(() => {});
-export const markRead = (seriesId) => call('/api/Reader/mark-read', { method: 'POST', body: { seriesId } });
-export const markUnread = (seriesId) => call('/api/Reader/mark-unread', { method: 'POST', body: { seriesId } });
+export const markRead = async (seriesId) => { for (const x of await twinsOf(seriesId)) await call('/api/Reader/mark-read', { method: 'POST', body: { seriesId: x } }); };
+export const markUnread = async (seriesId) => { for (const x of await twinsOf(seriesId)) await call('/api/Reader/mark-unread', { method: 'POST', body: { seriesId: x } }); };
 export const nextChapter = (seriesId, volumeId, chapterId) => call(`/api/Reader/next-chapter?seriesId=${seriesId}&volumeId=${volumeId}&currentChapterId=${chapterId}`).catch(() => -1);
 export const prevChapter = (seriesId, volumeId, chapterId) => call(`/api/Reader/prev-chapter?seriesId=${seriesId}&volumeId=${volumeId}&currentChapterId=${chapterId}`).catch(() => -1);
 export const bookInfo = (chapterId) => call(`/api/Book/${chapterId}/book-info`);
