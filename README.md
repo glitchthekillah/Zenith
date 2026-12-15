@@ -139,4 +139,4 @@ Not affiliated with Jellyfin, Kavita or Seerr.
 
 ## License
 
-MIT
+All rights reserved. See LICENSE.
