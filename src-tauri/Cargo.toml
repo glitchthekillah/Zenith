@@ -3,7 +3,6 @@ name = "zenith"
 version = "0.3.35"
 description = "Watch, read and request from your own Jellyfin, Kavita and Seerr servers."
 authors = ["glitch"]
-license = "MIT"
 edition = "2021"
 
 [lib]
