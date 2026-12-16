@@ -6,7 +6,7 @@ import { http, settings, save, modal, esc, icon, toast, render, emit, $, desktop
 import { profiles } from './profiles.js';
 import { avatarKey, getAvatar, putAvatar } from './avatar.js';
 
-const API = 'https://accounts.glitchthekillah.com/v1';
+const API = 'https://accounts.zenithapp.dev/v1';
 const STATE = 'zenith-account';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (buf) => { let s = ''; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s); };
@@ -516,7 +516,7 @@ export function accountPanel() {
     <p class="acc-label">Add a device</p>
     <div class="acc-tiles"><button class="acc-tile" data-acc-qr>${icon('phone')}<b>Phone</b><small>Scan a QR code</small></button><button class="acc-tile" data-acc-approve>${icon('tv')}<b>TV</b><small>Enter the TV's code</small></button></div>
     <p class="acc-label">Security</p>
-    <div class="acc-rows">${row('data-acc-devices', 'list', 'Signed-in devices', 'See and sign out devices')}${row('data-acc-password', 'lock', 'Password', 'Change your password')}${row('data-acc-recovery', 'download', 'Recovery code', 'Make a new one if you lost it')}${row('data-open="https://account.glitchthekillah.com"', 'user', 'Manage account', 'Connections, devices, or delete everything')}</div>
+    <div class="acc-rows">${row('data-acc-devices', 'list', 'Signed-in devices', 'See and sign out devices')}${row('data-acc-password', 'lock', 'Password', 'Change your password')}${row('data-acc-recovery', 'download', 'Recovery code', 'Make a new one if you lost it')}${row('data-open="https://account.zenithapp.dev"', 'user', 'Manage account', 'Connections, devices, or delete everything')}</div>
     <div class="acc-foot"><button class="btn danger small" data-acc-signout>${icon('logout')} Sign out</button></div></div></div>`;
 }
 document.addEventListener('click', async (e) => {

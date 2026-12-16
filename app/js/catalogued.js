@@ -5,7 +5,7 @@ import { $, $$, esc, icon, route, toast, modal, http, settings, save, plural } f
 import * as jf from './jellyfin.js';
 import { account } from './account.js';
 
-const SITE = 'https://catalogued.glitchthekillah.com', API = SITE + '/api';
+const SITE = 'https://catalogued.zenithapp.dev', API = SITE + '/api';
 settings.catalogued = Object.assign({ track: true }, settings.catalogued || {});
 export const ready = () => account.signedIn;
 const call = (path, opts = {}) => http(API + path, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + account.token } });

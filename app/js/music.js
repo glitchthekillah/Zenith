@@ -6,7 +6,7 @@ import * as jf from './jellyfin.js';
 import { needServer } from './watch.js';
 import { account } from './account.js';
 
-const CAT = 'https://catalogued.glitchthekillah.com/api';
+const CAT = 'https://catalogued.zenithapp.dev/api';
 const AUDIO = 'Audio', FIELDS = 'PrimaryImageAspectRatio,MediaSources,ParentId,AlbumArtist,Artists,ArtistItems,AlbumId,AlbumPrimaryImageTag,RunTimeTicks,IndexNumber,ParentIndexNumber,ProductionYear,UserData';
 settings.music = Object.assign({ volume: 0.9, shuffle: false, repeat: 'off', lists: [] }, settings.music || {});
 
