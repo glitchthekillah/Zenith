@@ -350,7 +350,7 @@ async function approveTv(code) {
 
 // ── QR sign-in for a phone: this signed-in device approves a one-time pairing right away and shows it as a
 // link. The part after # (code, secret, key) never reaches the server; the link works once, for 10 minutes. ──
-const PAIR_URL = 'https://accounts.glitchthekillah.com/pair';
+const PAIR_URL = 'https://accounts.zenithapp.dev/pair';
 async function qrLink(acc) {
   const secret = b64(rand(24)), raw = rand(32);
   const { code } = await call(null, '/pair/start', { method: 'POST', body: { publicKey: b64(rand(65)), secretHash: await sha(secret) } });
