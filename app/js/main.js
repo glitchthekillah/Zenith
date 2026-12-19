@@ -1,4 +1,4 @@
-// Starts the app: title bar, top bar, routes and global shortcuts.
+﻿// Starts the app: title bar, top bar, routes and global shortcuts.
 import { $, $$, esc, icon, render, go, current, settings, save, desktop, on, toast, serverLoading, groups, gsuf } from './core.js';
 import * as jf from './jellyfin.js';
 import * as kv from './kavita.js';
@@ -12,6 +12,7 @@ import './read.js';
 import './request.js';
 import './music.js';
 import './ctxmenu.js';
+import './farewell.js';
 import * as cat from './catalogued.js';
 import { applyTheme, applySky, applyAccent, applyStyle } from './settings.js';
 import { loadAvatar, avatarHtml } from './avatar.js';
@@ -457,8 +458,8 @@ document.addEventListener('keydown', (e) => {
     $('#recent-searches')?.remove();
     let el = box(); if (!el) { form.insertAdjacentHTML('beforeend', '<div id="live-search" class="live-search" role="listbox"></div>'); el = box(); }
     el.innerHTML = hits.length ? hits.map((h, i) => `<a class="ls-row${i === sel ? ' on' : ''}" href="${esc(h.href)}" data-ls="${i}" role="option"><span class="ls-pic">${h.pic ? `<img src="${esc(h.pic)}" alt="" loading="lazy">` : ''}</span><span class="ls-txt"><b>${esc(h.title)}</b><span class="ls-chips">${h.year ? `<i>${esc(String(h.year))}</i>` : ''}<i>${h.kind}</i>${h.count ? `<i>${h.count} season${h.count > 1 ? 's' : ''}</i>` : ''}${h.rating ? `<i>${icon('star')}${h.rating}</i>` : ''}${h.played ? '<i class="ok">Watched</i>' : ''}<i class="from">on ${esc(h.from.join(' + '))}</i></span></span></a>`).join('')
-      + '<div class="ls-foot"><span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span></div>'
-      : `<div class="ls-empty">Nothing on your servers matches “${esc(q)}”. Press Enter to search everywhere.</div>`;
+      + '<div class="ls-foot"><span>â†‘ â†“ to move</span><span>Enter to open</span><span>Esc to close</span></div>'
+      : `<div class="ls-empty">Nothing on your servers matches â€œ${esc(q)}â€. Press Enter to search everywhere.</div>`;
   };
   document.addEventListener('input', (e) => {
     if (!e.target.matches?.('#top-search input')) return;
