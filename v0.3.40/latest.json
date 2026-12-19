@@ -1,0 +1,11 @@
+{
+  "version": "0.3.40",
+  "notes": "",
+  "pub_date": "2026-12-19T10:01:57.857Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMGpIZWdsdHp3RlFMQ1NMMkxxWlZidVh3eHlqQXJPdVJrM1M2Tm05SmNnSmYvZWorcHdoTGZwZlNwMk4rd2tHYXNQZFNYL1NZMnpuN1RSSkk5MEdVR2V0dzVEK29SWmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Njc0NTE3CWZpbGU6WmVuaXRoXzAuMy40MF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjQwCjBPUDRnVy9LYmU2TEN1Skl1YWpLQzlzZjlnZ2ZOS2MxTm5lUXFkbkZBbkFJMjlRUTFhaTU2aFc1V2FITFBNaG5JcGxyK0JwSERIa3pjeFJidXlHNkJRPT0K",
+      "url": "https://github.com/glitchthekillah/zenith/releases/download/v0.3.40/Zenith_0.3.40_x64-setup.exe"
+    }
+  }
+}
