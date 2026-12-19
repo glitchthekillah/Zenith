@@ -1,4 +1,6 @@
-# Zenithfin
+﻿# Zenithfin
+
+> **Zenithfin has been replaced by [Zenith Solara](https://github.com/glitchthekillah/zenith-solara-releases/releases/latest).** This repository is archived and gets no more updates. Solara does everything Zenithfin did, plus Solara servers and Umbra requests, with everything from all your servers mixed together. If you have a Zenith account, sign in to Solara with it and your servers sign in for you. Zenith Hub users can get Solara from Hub.
 
 **Zenithfin is a free desktop app for Jellyfin, Kavita and Seerr.** Watch your movies and shows, read your books and manga, and request new titles, all from one app on Windows and Linux. It's a faster, nicer-looking Jellyfin client with a built-in reader and requests, and it talks only to the servers you sign in to.
 
